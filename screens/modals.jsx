@@ -15,6 +15,7 @@ const Modal = ({ onClose, title, children, footer, width }) => (
 
 // === מכירות חודשיות + יחידות לפי מבצע (settings['product_monthly'], product_monthly_sales.py) ===
 // נטען בעצלתיים בפתיחת כרטיס מוצר ראשונה (~280KB) — לא בטעינת האפליקציה.
+// עיצוב: grid במחלקות pm-* (לא .tbl — במובייל יש לו min-width 540px; ולא grid-template-columns inline — נדרס ל-1fr).
 const _PM_HE = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const _pmLoad = () => {
   if (!window._pmPromise) {
@@ -31,10 +32,13 @@ const _pmLoad = () => {
 };
 const _pmNb = (b) => String(b || '').replace(/\D/g, '').replace(/^0+/, '');
 const _pmFmt = (x) => (Math.round(x * 10) / 10).toLocaleString('he-IL');
+const _pmPack = (mu) => ({ 1: 'בודד', 2: 'זוג', 4: 'רביעייה', 6: 'שישייה', 12: 'תריסר', 24: 'ארגז' }[mu] || `×${mu}`);
 
 const MonthlySalesCard = ({ product }) => {
   const [pm, setPm] = React.useState(null);
   const [err, setErr] = React.useState('');
+  const [showAll, setShowAll] = React.useState(false);
+  const [promoPeriod, setPromoPeriod] = React.useState('all');   // 'all' = 13 ח׳ · 'l3' = 3 ח׳ + החודש
   React.useEffect(() => {
     let live = true;
     _pmLoad().then((v) => { if (live) setPm(v || false); })
@@ -57,20 +61,23 @@ const MonthlySalesCard = ({ product }) => {
     if (!pm || !pm.products) return null;
     const keys = [product.sku].concat(product.extra || []);
     for (let i = 0; i < keys.length; i++) {
-      const r = pm.products[_pmNb(keys[i])];
+      const k = keys[i] && typeof keys[i] === 'object' ? keys[i].barcode : keys[i];
+      const r = pm.products[_pmNb(k)];
       if (r) return r;
     }
     return null;
   }, [pm, product.sku]);
 
-  const head = (
-    <div className="between" style={{ marginBottom: 12 }}>
-      <div style={{ fontWeight: 700, fontSize: 13 }}>📈 מכירות לפי חודש</div>
-      {pm && <div className="muted" style={{ fontSize: 11 }}>עודכן {pm.updated}</div>}
-    </div>
-  );
   const wrap = (body) => (
-    <div className="card" style={{ background: 'var(--surface)' }}><div style={{ padding: 16 }}>{head}{body}</div></div>
+    <div className="card" style={{ background: 'var(--surface)' }}>
+      <div className="pm-card">
+        <div className="between" style={{ marginBottom: 10, gap: 8 }}>
+          <div style={{ fontWeight: 700, fontSize: 13 }}>📈 מכירות לפי חודש</div>
+          {pm && <div className="muted" style={{ fontSize: 10 }}>עודכן {String(pm.updated || '').slice(5).replace('-', '/')}</div>}
+        </div>
+        {body}
+      </div>
+    </div>
   );
   if (err) return wrap(<div className="muted" style={{ fontSize: 12 }}>טעינה נכשלה: {err}</div>);
   if (pm === null) return wrap(<div className="muted" style={{ fontSize: 12 }}>טוען…</div>);
@@ -87,6 +94,7 @@ const MonthlySalesCard = ({ product }) => {
              mik: a[0], koh: a[1], ext: ext, total: a[0] + a[1] + ext, promo: promo };
   });
   const hasExt = rows.some(r => r.ext);
+  const hasPromo = Object.keys(P).length > 0;
   const max = Math.max(1, ...rows.map(r => r.total));
   const full = rows.filter(r => !r.current);
   const last3 = full.slice(0, 3);
@@ -97,99 +105,126 @@ const MonthlySalesCard = ({ product }) => {
   let best = null;
   full.forEach((r) => { if (!best || r.total > best.total) best = r; });
   const recentKeys = new Set([months[0].key].concat(last3.map(r => r.key)));
+  const shown = showAll ? rows : rows.slice(0, 6);
 
+  const inPeriod = (ym) => promoPeriod === 'all' || recentKeys.has(ym);
+  const periodUnits = rows.filter(r => inPeriod(r.key)).reduce((s, r) => s + r.total, 0);
   const promoRows = Object.keys(P).map((name) => {
-    let m = 0, k = 0, l3 = 0;
-    Object.keys(P[name]).forEach((ym) => {
-      const v = P[name][ym];
-      m += v[0]; k += v[1];
-      if (recentKeys.has(ym)) l3 += v[0] + v[1];
-    });
-    return { name: name, m: m, k: k, total: m + k, l3: l3 };
-  }).sort((a, b) => b.total - a.total);
-  const allUnits = rows.reduce((s, r) => s + r.total, 0);
+    let m = 0, k = 0;
+    Object.keys(P[name]).forEach((ym) => { if (inPeriod(ym)) { m += P[name][ym][0]; k += P[name][ym][1]; } });
+    return { name: name, m: m, k: k, total: m + k };
+  }).filter(r => r.total).sort((a, b) => b.total - a.total);
   const promoUnits = promoRows.reduce((s, r) => s + r.total, 0);
-  const pct = (x) => (allUnits > 0 ? Math.round(x / allUnits * 100) + '%' : '—');
-  const cell = (x) => (x ? _pmFmt(x) : <span className="muted">—</span>);
-
-  const td = { fontVariantNumeric: 'tabular-nums', textAlign: 'center' };
-  const stat = (label, value, sub) => (
-    <div>
-      <div className="muted" style={{ fontSize: 11 }}>{label}</div>
-      <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      {sub && <div className="muted" style={{ fontSize: 10 }}>{sub}</div>}
-    </div>
-  );
+  // אופן מכירה (מוצר עם אריזות — בירה): rec.k = {מכפיל: {ym: [יח' מיקדו, יח' כוכב, ₪ כולל מע"מ]}}
+  const K = rec.k || {};
+  const vatDisp = (window.vatMult ? window.vatMult() : 1.18) / 1.18;
+  const packRows = Object.keys(K).map((mu) => {
+    let m = 0, k = 0, rev = 0;
+    Object.keys(K[mu]).forEach((ym) => { if (inPeriod(ym)) { const v = K[mu][ym]; m += v[0]; k += v[1]; rev += v[2]; } });
+    return { mu: Number(mu), name: _pmPack(Number(mu)), m: m, k: k, total: m + k, unit: (m + k) > 0 ? rev / (m + k) * vatDisp : 0 };
+  }).filter(r => r.total).sort((a, b) => a.mu - b.mu);
+  const isPack = packRows.length > 0;
+  const pct = (x) => (periodUnits > 0 ? Math.round(x / periodUnits * 100) + '%' : '—');
+  const cell = (x) => (x ? _pmFmt(x) : <span className="pm-dash">—</span>);
 
   return wrap(<>
-    <div className="grid-3" style={{ marginBottom: 14 }}>
-      {stat('ממוצע חודשי (3 ח׳ אחרונים)', _pmFmt(avg3), `מיקדו ${_pmFmt(avg3m)} · כוכב ${_pmFmt(avg3k)}`)}
-      {stat('סה״כ 12 חודשים', _pmFmt(sum12), `${_pmFmt(sum12 / 12)} לחודש בממוצע`)}
-      {stat('החודש החזק', best && best.total ? best.label : '—', best && best.total ? `${_pmFmt(best.total)} יח׳` : '')}
-    </div>
-    <div className="table-wrap" style={{ maxHeight: 300, overflowY: 'auto' }}>
-      <table className="tbl tbl-compact" style={{ fontSize: 12 }}>
-        <thead><tr>
-          <th>חודש</th><th style={td}>מיקדו</th><th style={td}>כוכב</th>
-          {hasExt && <th style={td} title="וולט / תן-ביס / B2B / טעימות">חיצוני</th>}
-          <th style={td}>סה״כ</th><th style={td} title="מתוך הסה״כ — יחידות שנמכרו במבצע">במבצע</th>
-          <th style={{ width: '26%' }}></th>
-        </tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key} style={{ cursor: 'default' }}>
-              <td>{r.label}{r.current && <span className="muted" style={{ fontSize: 10 }}> (עד היום)</span>}</td>
-              <td style={td}>{cell(r.mik)}</td>
-              <td style={td}>{cell(r.koh)}</td>
-              {hasExt && <td style={td}>{cell(r.ext)}</td>}
-              <td style={{ ...td, fontWeight: 700 }}>{r.total ? _pmFmt(r.total) : <span className="muted">0</span>}</td>
-              <td style={td}>{cell(r.promo)}</td>
-              <td>
-                <div style={{ height: 8, borderRadius: 4, background: 'var(--line)', overflow: 'hidden' }}>
-                  <div style={{ width: `${Math.max(0, r.total) / max * 100}%`, height: '100%',
-                                background: 'var(--accent)', opacity: r.current ? 0.45 : 1 }} />
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="pm-stats">
+      <div className="pm-stat">
+        <div className="pm-l">ממוצע לחודש</div>
+        <div className="pm-v">{_pmFmt(avg3)}</div>
+        <div className="pm-s">3 ח׳ · מ׳ {_pmFmt(avg3m)} · כ׳ {_pmFmt(avg3k)}</div>
+      </div>
+      <div className="pm-stat">
+        <div className="pm-l">12 חודשים</div>
+        <div className="pm-v">{_pmFmt(sum12)}</div>
+        <div className="pm-s">{_pmFmt(sum12 / 12)} לחודש</div>
+      </div>
+      <div className="pm-stat">
+        <div className="pm-l">חודש שיא</div>
+        <div className="pm-v">{best && best.total ? best.label : '—'}</div>
+        <div className="pm-s">{best && best.total ? `${_pmFmt(best.total)} יח׳` : ''}</div>
+      </div>
     </div>
 
-    <div style={{ fontWeight: 700, fontSize: 13, margin: '16px 0 8px' }}>
-      🏷️ נמכר במבצעים <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>(13 ח׳)</span>
+    <div className={'pm-grid pm-cols-' + (4 + (hasExt ? 1 : 0) + (hasPromo ? 1 : 0))}>
+      <div className="pm-h pm-first">חודש</div>
+      <div className="pm-h">מיקדו</div>
+      <div className="pm-h">כוכב</div>
+      {hasExt && <div className="pm-h" title="וולט / תן-ביס / B2B / טעימות">חיצוני</div>}
+      <div className="pm-h">סה״כ</div>
+      {hasPromo && <div className="pm-h" title="מתוך הסה״כ — יחידות שנמכרו במבצע">במבצע</div>}
+      {shown.map((r) => (
+        <React.Fragment key={r.key}>
+          <div className="pm-first">{r.label}{r.current && <span className="pm-dash">*</span>}</div>
+          <div>{cell(r.mik)}</div>
+          <div>{cell(r.koh)}</div>
+          {hasExt && <div>{cell(r.ext)}</div>}
+          <div className="pm-total">
+            {r.total ? _pmFmt(r.total) : <span className="pm-dash">0</span>}
+            <div className="pm-bar"><i style={{ width: `${Math.max(0, r.total) / max * 100}%`, opacity: r.current ? 0.45 : 1 }} /></div>
+          </div>
+          {hasPromo && <div>{cell(r.promo)}</div>}
+        </React.Fragment>
+      ))}
     </div>
-    {promoRows.length === 0 ? (
-      <div className="muted" style={{ fontSize: 12 }}>לא נמכר במבצע כמותי (3 ב-110, 2 ב-100 וכו׳) ב-13 החודשים האחרונים.</div>
-    ) : (
-      <div className="table-wrap">
-        <table className="tbl tbl-compact" style={{ fontSize: 12 }}>
-          <thead><tr>
-            <th>מבצע</th><th style={td}>מיקדו</th><th style={td}>כוכב</th><th style={td}>סה״כ</th>
-            <th style={td}>3 ח׳ + החודש</th><th style={td}>% מהמכירות</th>
-          </tr></thead>
-          <tbody>
-            {promoRows.map((r) => (
-              <tr key={r.name} style={{ cursor: 'default' }}>
-                <td><Badge tone="accent">{r.name}</Badge></td>
-                <td style={td}>{cell(r.m)}</td>
-                <td style={td}>{cell(r.k)}</td>
-                <td style={{ ...td, fontWeight: 700 }}>{_pmFmt(r.total)}</td>
-                <td style={td}>{cell(r.l3)}</td>
-                <td style={td}>{pct(r.total)}</td>
-              </tr>
-            ))}
-            <tr style={{ cursor: 'default' }}>
-              <td className="muted">ללא מבצע</td><td></td><td></td>
-              <td style={{ ...td, fontWeight: 700 }}>{_pmFmt(allUnits - promoUnits)}</td><td></td>
-              <td style={td}>{pct(allUnits - promoUnits)}</td>
-            </tr>
-          </tbody>
-        </table>
+    <div className="between" style={{ marginTop: 6, gap: 8 }}>
+      <span className="pm-dash" style={{ fontSize: 10 }}>* החודש — עד היום</span>
+      <button className="btn btn-sm btn-ghost" onClick={() => setShowAll(v => !v)} style={{ fontSize: 11 }}>
+        {showAll ? 'הצג פחות ▴' : 'כל 13 החודשים ▾'}
+      </button>
+    </div>
+
+    <div className="between" style={{ margin: '14px 0 8px', gap: 8 }}>
+      <div style={{ fontWeight: 700, fontSize: 13 }}>{isPack ? '🍺 אופן מכירה' : '🏷️ נמכר במבצעים'}</div>
+      <div className="pm-seg">
+        <button className={promoPeriod === 'all' ? 'on' : ''} onClick={() => setPromoPeriod('all')}>13 ח׳</button>
+        <button className={promoPeriod === 'l3' ? 'on' : ''} onClick={() => setPromoPeriod('l3')}>3 ח׳</button>
+      </div>
+    </div>
+    {isPack && (
+      <div className="pm-grid pm-cols-promo" style={{ marginBottom: promoRows.length ? 12 : 0 }}>
+        <div className="pm-h pm-first">אריזה</div>
+        <div className="pm-h">מיקדו</div>
+        <div className="pm-h">כוכב</div>
+        <div className="pm-h">סה״כ יח׳</div>
+        <div className="pm-h" title="מחיר ממוצע ליחידה בודדת בפועל">₪/יח׳</div>
+        {packRows.map((r) => (
+          <React.Fragment key={r.mu}>
+            <div className="pm-first"><span className="pm-tag">{r.name}</span></div>
+            <div>{cell(r.m)}</div>
+            <div>{cell(r.k)}</div>
+            <div className="pm-total">{_pmFmt(r.total)}</div>
+            <div className="pm-dim">{r.unit ? r.unit.toFixed(1) : '—'}</div>
+          </React.Fragment>
+        ))}
       </div>
     )}
-    <div className="muted" style={{ fontSize: 10, marginTop: 8 }}>
-      יחידות נטו (מכירות פחות החזרות) מקבלות הקופה{hasExt ? ' + חיצוני (וולט/תן-ביס/B2B)' : ''}. אריזות ממוזגות מוצגות ביחידות. החודש הנוכחי חלקי ולא נכלל בממוצע.
+    {promoRows.length === 0 ? (
+      isPack ? null : <div className="muted" style={{ fontSize: 12 }}>לא נמכר במבצע כמותי (3 ב-110, 2 ב-100 וכו׳) בתקופה.</div>
+    ) : (
+      <div className="pm-grid pm-cols-promo">
+        <div className="pm-h pm-first">מבצע</div>
+        <div className="pm-h">מיקדו</div>
+        <div className="pm-h">כוכב</div>
+        <div className="pm-h">סה״כ</div>
+        <div className="pm-h">%</div>
+        {promoRows.map((r) => (
+          <React.Fragment key={r.name}>
+            <div className="pm-first"><span className="pm-tag">{r.name}</span></div>
+            <div>{cell(r.m)}</div>
+            <div>{cell(r.k)}</div>
+            <div className="pm-total">{_pmFmt(r.total)}</div>
+            <div className="pm-dim">{pct(r.total)}</div>
+          </React.Fragment>
+        ))}
+        <div className="pm-first pm-dim">ללא מבצע</div>
+        <div></div><div></div>
+        <div className="pm-total">{_pmFmt(periodUnits - promoUnits)}</div>
+        <div className="pm-dim">{pct(periodUnits - promoUnits)}</div>
+      </div>
+    )}
+    <div className="pm-dash" style={{ fontSize: 10, marginTop: 8, lineHeight: 1.5 }}>
+      יחידות נטו (מכירות פחות החזרות){hasExt ? ' · חיצוני = וולט/תן-ביס/B2B' : ''} · אריזות ממוזגות ביחידות בודדות · מבצעי N-ב-X = יינות בלבד · הממוצע בלי החודש הנוכחי.
     </div>
   </>);
 };
