@@ -1,13 +1,10 @@
 // === 💲 תמחור — עורך מחיר מהיר, תור "חסר תמחור", מתחת לעלות, היסטוריית שינויים ===
 // מחיר מכירה = כולל מע"מ · עלות = ללא מע"מ · מרווח = (מחיר÷1.18 − עלות) ÷ (מחיר÷1.18).
 // שמירה = products.sell_price בסופאבייס → pull_from_supabase במחזור הבא → price_overrides.json + price_history.
-const PR_VAT = 1.18;
-const prNet = (price) => (Number(price) || 0) / PR_VAT;
-const prMargin = (price, cost) => {
-  const net = prNet(price);
-  return net > 0 && cost > 0 ? (net - cost) / net * 100 : null;
-};
-const prFake = (p) => p.cost > 0 && p.price > 0 && Math.abs(p.price - p.cost * PR_VAT) < 0.05;
+const PR_VAT = money.VAT_M;
+const prNet = money.net;
+const prMargin = money.margin;
+const prFake = (p) => money.isFakePrice(p.price, p.cost);
 // מחיר מוצע ליעד מרווח: עיגול כלפי מעלה ל-X4.90/X9.90 מתחת ל-₪100, לעשרת השלמה מעל.
 const prSuggest = (cost, target) => {
   if (!(cost > 0)) return 0;
@@ -66,7 +63,7 @@ const priceWarning = (price, cost) => {
   if (!(Number(price) > 0)) return { tone: 'danger', text: 'אין מחיר' };
   if (m == null) return { tone: 'warn', text: 'אין עלות למוצר — אי אפשר לחשב רווח' };
   if (m < 0) return { tone: 'danger', text: `מתחת לעלות — הפסד ${prFmt((cost - prNet(price)).toFixed(2))} לבקבוק` };
-  if (Math.abs(Number(price) - cost * PR_VAT) < 0.05) return { tone: 'danger', text: 'מחיר = עלות + מע"מ — רווח אפס' };
+  if (money.isFakePrice(Number(price), cost)) return { tone: 'danger', text: 'מחיר = עלות + מע"מ — רווח אפס' };
   if (m < 10) return { tone: 'warn', text: 'מרווח נמוך מ-10%' };
   return null;
 };

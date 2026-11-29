@@ -117,7 +117,7 @@ const MonthlySalesCard = ({ product }) => {
   const promoUnits = promoRows.reduce((s, r) => s + r.total, 0);
   // אופן מכירה (מוצר עם אריזות — בירה): rec.k = {מכפיל: {ym: [יח' מיקדו, יח' כוכב, ₪ כולל מע"מ]}}
   const K = rec.k || {};
-  const vatDisp = (window.vatMult ? window.vatMult() : 1.18) / 1.18;
+  const vatDisp = money.vatMult() / money.VAT_M;
   const packRows = Object.keys(K).map((mu) => {
     let m = 0, k = 0, rev = 0;
     Object.keys(K[mu]).forEach((ym) => { if (inPeriod(ym)) { const v = K[mu][ym]; m += v[0]; k += v[1]; rev += v[2]; } });
@@ -482,7 +482,7 @@ const ProductDetailModal = ({ product, onClose }) => {
                     <input className="input" type="number" step="0.01" value={cost}
                            onChange={(e) => setCost(+e.target.value)}
                            style={{ fontSize: 18, fontWeight: 700, padding: '4px 8px' }} />
-                    <span className="field-hint">כולל מע״מ: ₪{(Number(cost || 0) * 1.18).toFixed(2)}</span>
+                    <span className="field-hint">כולל מע״מ: ₪{money.incl(cost).toFixed(2)}</span>
                   </>
                 ) : (
                   <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
@@ -512,7 +512,7 @@ const ProductDetailModal = ({ product, onClose }) => {
               <div>
                 <div className="muted" style={{ fontSize: 11 }}>מרווח (נטו)</div>
                 <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--ok)' }}>
-                  {(() => { const pn = price / 1.18; return pn > 0 ? (((pn - cost) / pn) * 100).toFixed(0) : '0'; })()}%
+                  {(money.margin(price, cost) || 0).toFixed(0)}%
                 </div>
               </div>
             </div>
@@ -630,7 +630,7 @@ const ProductDetailModal = ({ product, onClose }) => {
 
             {selPromo && (() => {
               const unitIncl = selPromo.unit_price;       // כולל מע"מ
-              const net = unitIncl / 1.18;
+              const net = money.net(unitIncl);
               const profit = net - (cost || 0);
               const margin = net > 0 ? (profit / net) * 100 : 0;
               return (
@@ -1006,7 +1006,7 @@ const AddProductModal = ({ onClose, initialBarcode }) => {
     const { error } = await window.sb.from('products').insert({
       name: form.name, barcode: String(form.sku), category: catLabel,
       supplier: form.supplier || 'לא ידוע',
-      cost_price: Number((costInclVat ? (Number(form.cost) || 0) / 1.18 : (Number(form.cost) || 0)).toFixed(2)),
+      cost_price: Number((costInclVat ? money.net(form.cost) : (Number(form.cost) || 0)).toFixed(2)),
       sell_price: Number(form.price) || 0,
       stock_mikado: Number(form.mikado) || 0, stock_kochav: Number(form.kohav) || 0,
       is_active: true,
@@ -1079,8 +1079,8 @@ const AddProductModal = ({ onClose, initialBarcode }) => {
             {form.cost > 0 && (
               <span className="field-hint">
                 {costInclVat
-                  ? `עלות נטו שתישמר: ₪${(form.cost / 1.18).toFixed(2)}`
-                  : `כולל מע״מ: ₪${(form.cost * 1.18).toFixed(2)}`}
+                  ? `עלות נטו שתישמר: ₪${money.net(form.cost).toFixed(2)}`
+                  : `כולל מע״מ: ₪${money.incl(form.cost).toFixed(2)}`}
               </span>
             )}
           </div>
@@ -1089,8 +1089,8 @@ const AddProductModal = ({ onClose, initialBarcode }) => {
             <input className="input" type="number" step="0.01" placeholder="0.00"
                    value={form.price} onChange={(e) => set('price', e.target.value)} />
             {form.cost > 0 && form.price > 0 && (() => {
-              const costExcl = costInclVat ? form.cost / 1.18 : Number(form.cost);
-              const priceNet = form.price / 1.18;
+              const costExcl = costInclVat ? money.net(form.cost) : Number(form.cost);
+              const priceNet = money.net(form.price);
               const mg = priceNet > 0 ? ((priceNet - costExcl) / priceNet) * 100 : 0;
               return (
                 <span className="field-hint">

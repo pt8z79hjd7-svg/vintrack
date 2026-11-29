@@ -215,7 +215,7 @@ const ScannerModal = ({ onClose, onFound, onAdd }) => {
               </div>
               {/* רווח גולמי — (מחיר÷1.18) − עלות, צבע לפי יעד הרווח */}
               {scanned.product.price > 0 && scanned.product.cost > 0 && (() => {
-                const net = scanned.product.price / 1.18;
+                const net = money.net(scanned.product.price);
                 const profit = net - scanned.product.cost;
                 const margin = net > 0 ? (profit / net) * 100 : 0;
                 const target = (window.SETTINGS && Number(window.SETTINGS.profitTarget)) || 25;

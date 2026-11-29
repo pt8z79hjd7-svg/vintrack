@@ -1,6 +1,6 @@
 // === Dashboard — wine store with 2 branches ===
 const TARGETS = { revenue: 416667, get margin() { return (window.SETTINGS && Number(window.SETTINGS.profitTarget)) || 25; } };
-const VAT_DEFAULT = 1.18;  // fallback — בפועל משתמשים ב-window.vatMult() להחלפה דינמית
+const VAT_DEFAULT = money.VAT_M;  // fallback — בפועל משתמשים ב-window.vatMult() להחלפה דינמית
 
 const fmtCurrency = (v) => `₪${v.toLocaleString('he-IL', { maximumFractionDigits: 0 })}`;
 const fmtCompact = (v) => v >= 1000 ? `${(v / 1000).toFixed(0)}K` : `${v}`;
@@ -82,7 +82,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
   } else if (ddTodayIncl > 0) {
     // synthetic — daily_details כולל מע"מ, ממירים לערך EXCL כדי שיתאים לסכמת byDate
     dailyKey = todayISO;
-    const exclT = Math.round(ddTodayIncl / 1.18);
+    const exclT = Math.round(money.net(ddTodayIncl));
     dailyRaw = { date: todayISO, total: exclT, mikado: 0, kohav: 0, profit: 0, margin: 0, salesLines: Number(ddToday.receipts || 0) };
   } else {
     dailyKey = latestDate;

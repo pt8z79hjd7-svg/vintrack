@@ -378,7 +378,7 @@ const Settings = ({ activeBranch = 'both' }) => {
     if (!genForm.match_terms.length) { (window.toast?.warn || alert)('הוסף לפחות מילת זיהוי אחת'); return; }
     setGenBusy(true);
     let cost = Number(genForm.cost) || 0;
-    if (genForm.costInclVat) cost = cost / 1.18;   // המרה לקנוני (ללא מע״מ)
+    if (genForm.costInclVat) cost = money.net(cost);   // המרה לקנוני (ללא מע״מ)
     const payload = {
       name: genForm.name.trim(),
       category: genForm.category || 'אחר',

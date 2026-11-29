@@ -11,10 +11,10 @@ const Sales = ({ activeBranch = 'both', onOpen }) => {
   // Net לחישוב רווח/מרווח מול p.cost (שהיא ללא מע"מ). ערבוב ביניהם ניפח מרווחים ב-~18%.
   const effPriceIncl = (p) => {
     if ((p.effective_sell_price || 0) > 0) return p.effective_sell_price;
-    if (p.promo && p.promo.unit_price_net) return p.promo.unit_price_net * 1.18;
+    if (p.promo && p.promo.unit_price_net) return money.incl(p.promo.unit_price_net);
     return p.price || 0;
   };
-  const effPriceNet = (p) => effPriceIncl(p) / 1.18;
+  const effPriceNet = (p) => money.net(effPriceIncl(p));
   const effPrice = effPriceIncl;                              // תצוגה: כולל מע"מ, כמו "מחיר רשמי"
   const hasEff = (p) => { const ep = effPriceIncl(p); return ep > 0 && Math.abs(ep - (p.price || 0)) > 0.5; };
   const ppu = (p) => effPriceNet(p) - (p.cost || 0);          // רווח ליחידה — שני האגפים ללא מע"מ

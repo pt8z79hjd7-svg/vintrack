@@ -299,7 +299,7 @@ const Inventory = ({ onOpen, onOpenScan, activeBranch = 'both' }) => {
                       ₪{p.price.toFixed(2)}
                       {!isGen && p.cost > 0 && p.price > 0 && (
                         <div style={{ fontSize: 10.5, fontWeight: 600, color: p.margin < 0 ? 'var(--danger)' : p.margin < 10 ? 'var(--warn)' : 'var(--ink-3)' }}>
-                          {p.margin.toFixed(0)}%{Math.abs(p.price - p.cost * 1.18) < 0.05 ? ' · חסר תמחור' : ''}
+                          {p.margin.toFixed(0)}%{money.isFakePrice(p.price, p.cost) ? ' · חסר תמחור' : ''}
                         </div>
                       )}
                     </td>

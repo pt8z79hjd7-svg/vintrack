@@ -362,7 +362,7 @@ const EmployeeSales = ({ activeBranch = 'both' }) => {
 
   const calcMargin = (profit, revenue) => {
     if (!revenue) return null;
-    return (profit / (revenue / 1.18)) * 100;
+    return (profit / money.net(revenue)) * 100;
   };
   const marginBadge = (m) => {
     if (m === null) return <span style={{ color: 'var(--ink-3)' }}>—</span>;

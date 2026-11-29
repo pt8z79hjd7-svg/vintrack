@@ -1,12 +1,12 @@
 // === Daily and Monthly summary screens (חיים מ-Supabase) ===
 // עזרי מע"מ — מחזירים ערך נוכחי לפי SETTINGS.showInclVat (נקראים בתוך render)
-const _vatM       = () => (window.vatMult     ? window.vatMult()     : 1.18);
+const _vatM       = () => money.vatMult();
 const _vatMOpp    = () => (window.vatMultOpp  ? window.vatMultOpp()  : 1);
 const _vatLbl     = () => (window.vatLabel    ? window.vatLabel()    : 'כולל מע״מ');
 const _vatLblOpp  = () => (window.vatLabelOpp ? window.vatLabelOpp() : 'ללא מע״מ');
 // top_sellers.revenue נשמר *כולל* מע"מ (סכום "סה״כ" מהחשבונית), בניגוד לשדות המחזור
 // שנשמרים ללא מע"מ ומוכפלים ב-_vatM(). ההמרה הזו מתאימה ערך כולל-מע"מ לתצוגה הפעילה.
-const _inclToDisp = (v) => (v || 0) * _vatM() / 1.18;
+const _inclToDisp = (v) => money.dispIncl(v);
 
 // פריט כללי (05) — קירור = 100% רווח (לא דורש עלות)
 const _SUM_COOLING = ['קירור', 'קר', 'מקרר', 'קרה', 'קרר'];
@@ -17,7 +17,7 @@ const _genericEnrich = (it) => {
   if (it.matched) return { matched: it.matched, cost: Number(it.cost) || 0, profit: Number(it.profit) || 0, margin: Number(it.margin) || 0 };
   const gm = window.matchGeneric ? window.matchGeneric(it.name) : null;
   if (!gm) return null;
-  const cost = Number(gm.cost) || 0, revExcl = total / 1.18;
+  const cost = Number(gm.cost) || 0, revExcl = money.net(total);
   const profit = revExcl - cost * qty;
   return { matched: gm.name, cost, profit, margin: revExcl ? (profit / revExcl) * 100 : 0 };
 };
@@ -208,8 +208,8 @@ const DailyExpanded = ({ date, hasData, activeBranch = 'both' }) => {
   // לימים שנשמרו כך: מחליפים את הרשמי במחיר המדף מהאפליקציה, ומסירים מה שבטווח ±5% ממנו.
   const _paFixed = (price_anomalies || []).map((pa) => {
     const prod = (window.PRODUCTS || []).find((p) => p.name && pa.name && (p.name === pa.name || p.name.startsWith(pa.name) || pa.name.startsWith(p.name)));
-    if (!prod || !(prod.cost > 0) || !(Number(pa.official) <= prod.cost * 1.18 * 1.02 + 0.5)) return pa;
-    const shelfOk = prod.price > prod.cost * 1.18 * 1.02;
+    if (!prod || !(prod.cost > 0) || !(Number(pa.official) <= money.incl(prod.cost) * 1.02 + 0.5)) return pa;
+    const shelfOk = prod.price > money.incl(prod.cost) * 1.02;
     if (!shelfOk) return null;                      // אין מחיר מדף אמיתי — לא חריגה, זה "חסר תמחור"
     const _m = String(pa.note || '').match(/\(([\d.]+) במקום/);   // מחיר הקופה לפני הנחה (כך הושווה בצינור)
     const sold = _m ? Number(_m[1]) : Number(pa.actual);
@@ -284,7 +284,7 @@ const DailyExpanded = ({ date, hasData, activeBranch = 'both' }) => {
                   // לא להשתמש ב-promo.unit_price: זה מחיר *מוגדר* מ-product_promos, ולמוצרי
                   // מבצע-עלות הוא שווה לעלות — משם הגיע הבאג של "מחיר עלות בדוח היומי".
                   const unitIncl = s.qty > 0 ? s.revenue / s.qty : null;
-                  const unitNet = unitIncl != null ? unitIncl / 1.18 : null;
+                  const unitNet = unitIncl != null ? money.net(unitIncl) : null;
                   const realProfit = unitNet != null && cost ? (unitNet - cost) : null;
                   const realMargin = unitNet && unitNet > 0 && cost ? ((unitNet - cost) / unitNet * 100) : null;
                   return (
@@ -1127,8 +1127,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
               const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
               const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
               const exp = (finRow.totalExpense || 0);
-              const salesIncl = Math.round(m.total * 1.18);
-              const purchIncl = Math.round((m.purchases || 0) * 1.18);
+              const salesIncl = Math.round(money.incl(m.total));
+              const purchIncl = Math.round(money.incl(m.purchases));
               const cashNet = salesIncl + ext - purchIncl - exp;
               const cell = (label, val, color) => (
                 <div className="mcard-meta-item">
@@ -1173,8 +1173,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
                 const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
                 const exp = (finRow.totalExpense || 0);
-                const salesIncl = Math.round(m.total * 1.18);          // מזומן שנכנס = כולל מע״מ
-                const purchIncl = Math.round((m.purchases || 0) * 1.18); // כל הרכש ששולם = כולל מע״מ
+                const salesIncl = Math.round(money.incl(m.total));          // מזומן שנכנס = כולל מע״מ
+                const purchIncl = Math.round(money.incl(m.purchases)); // כל הרכש ששולם = כולל מע״מ
                 const cashNet = salesIncl + ext - purchIncl - exp;
                 const pct = salesIncl > 0 ? (cashNet / salesIncl) * 100 : 0;
                 const cashOK = cashNet >= 0;

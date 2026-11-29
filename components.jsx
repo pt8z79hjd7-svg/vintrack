@@ -460,7 +460,7 @@ const PRODUCT_CSV_COLS = [
   ['ברקוד', (p) => p.sku], ['שם', (p) => p.name], ['ספק', (p) => p.supplier], ['קטגוריה', (p) => p.cat],
   ['מלאי מיקדו', (p) => p.stock.mikado], ['מלאי כוכב הצפון', (p) => p.stock.kohav],
   ['עלות (ללא מע"מ)', (p) => p.cost || ''], ['מחיר מכירה (כולל מע"מ)', (p) => p.price || ''],
-  ['מרווח %', (p) => { const net = (p.price || 0) / 1.18; return net > 0 && p.cost > 0 ? ((net - p.cost) / net * 100).toFixed(1) : ''; }],
+  ['מרווח %', (p) => { const m = money.margin(p.price, p.cost); return m == null ? '' : m.toFixed(1); }],
   ['מכירה שבועית', (p) => p.weekly || 0], ['ימים מאז מכירה', (p) => (p.days_since_sale == null ? '' : p.days_since_sale)],
 ];
 window.PRODUCT_CSV_COLS = PRODUCT_CSV_COLS;

@@ -11,7 +11,7 @@ const DS_TIERS = [
   { id: 'dead',   label: '🔴 מת',   min: 90,  max: 179,      disc: 0.25, comm: 0.07 },
   { id: 'frozen', label: '💀 קפוא', min: 180, max: Infinity, disc: 0.35, comm: 0.10 },
 ];
-const DS_VAT = 1.18;
+const DS_VAT = money.VAT_M;
 const DS_COMM_PROFIT_CAP = 0.40;   // תקרת עמלה כחלק מהרווח הגולמי לבקבוק
 
 const dsTier = (days) => {
@@ -44,7 +44,7 @@ const DeadStock = ({ activeBranch = 'both', onOpen }) => {
   const hasDates = P.some(p => p.last_sale_date != null);
 
   // מחיר כוזב = עלות×1.18 בדיוק → אין מחיר מדף אמיתי; צריך תמחור, לא הנחה
-  const isFakePrice = (p) => p.cost > 0 && p.price > 0 && Math.abs(p.price - p.cost * DS_VAT) < 0.05;
+  const isFakePrice = (p) => money.isFakePrice(p.price, p.cost);
 
   const rows = P
     .filter(p => stk(p) > 0 && (p.cost || 0) > 0 && !p.isGeneric)

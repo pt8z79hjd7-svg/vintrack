@@ -126,7 +126,7 @@ async function loadAllData() {
   const PROMO_CATEGORIES = (pcatR.data || []).map((c) => {
     const u = n(c.units), pt = n(c.price_total), up = u > 0 ? pt / u : 0;
     return { id: c.id, name: c.name, units: u, price_total: pt,
-             unit_price: up, unit_price_net: up / 1.18, active: c.active !== false };
+             unit_price: up, unit_price_net: money.net(up), active: c.active !== false };
   });
   const PROMO_BY_BARCODE = {};
   (ppromoR.data || []).forEach((r) => {
@@ -134,7 +134,7 @@ async function loadAllData() {
     PROMO_BY_BARCODE[String(r.barcode)] = {
       id: r.promo_id, name: r.promo_name, units: u, price_total: pt,
       unit_price: up,            // מחיר ליחידה כולל מע"מ
-      unit_price_net: up / 1.18, // נטו (להשוואה ל-effective_sell_price ולעלות)
+      unit_price_net: money.net(up), // נטו (להשוואה ל-effective_sell_price ולעלות)
     };
   });
 
@@ -165,9 +165,8 @@ async function loadAllData() {
       } : null,
       extra: p.extra_barcodes || [],
       weekly: n(p.weekly_velocity),
-      // מרווח על נטו: (מחיר÷1.18 − עלות) ÷ (מחיר÷1.18). profit_margin ב-DB חושב בלי להוריד מע"מ ל-160 מוצרים.
-      margin: (n(p.sell_price) > 0 && n(p.cost_price) > 0)
-        ? Math.round((n(p.sell_price) / 1.18 - n(p.cost_price)) / (n(p.sell_price) / 1.18) * 1000) / 10 : 0,
+      // מרווח על נטו במחיר המדף (money.margin). profit_margin ב-DB = מרווח במחיר *מבצע* למוצרי-מבצע — לא להציג אותו כמרווח.
+      margin: Math.round((money.margin(n(p.sell_price), n(p.cost_price)) || 0) * 10) / 10,
       is_promo: !!p.is_promo,
       min_stock: n(p.min_stock),
       effective_sell_price: p.effective_sell_price != null ? n(p.effective_sell_price) : null,
@@ -207,7 +206,7 @@ async function loadAllData() {
   // סינתזה לצורת-מוצר → מופיעים במלאי/מכירות באופן טבעי (sku ייחודי 'GEN-…', ללא נתיב כתיבה ל-products)
   GENERIC_PRODUCTS.forEach((g) => {
     const avgIncl = g.month_qty > 0 ? (g.month_revenue / g.month_qty) : 0;   // מחיר ממוצע כולל מע"מ
-    const revExcl = g.month_revenue / 1.18;
+    const revExcl = money.net(g.month_revenue);
     const margin = revExcl > 0 ? Math.round((g.month_profit / revExcl) * 100) : 0;
     PRODUCTS.push({
       id: 'GEN-' + g.id,
@@ -725,8 +724,8 @@ window.totalPayrollForMonth = function (month) {
 // ─── עזרי תצוגת מע"מ — תלוי בהגדרה SETTINGS.showInclVat (ברירת מחדל: כולל, כמו בקופה) ───
 // ערכי מחזור מאוחסנים ב-Supabase ללא מע"מ. הכפלה ב-vatMult() נותנת את התצוגה הראשית.
 window.vatOn       = () => (window.SETTINGS?.showInclVat !== false);  // true = מציגים כולל מע"מ
-window.vatMult     = () => (window.vatOn() ? 1.18 : 1);              // מכפיל לערך הראשי
-window.vatMultOpp  = () => (window.vatOn() ? 1 : 1.18);             // מכפיל לשורה המשנית (הפוך)
+window.vatMult     = () => (window.vatOn() ? money.VAT_M : 1);              // מכפיל לערך הראשי
+window.vatMultOpp  = () => (window.vatOn() ? 1 : money.VAT_M);             // מכפיל לשורה המשנית (הפוך)
 window.vatLabel    = () => (window.vatOn() ? 'כולל מע״מ' : 'ללא מע״מ');
 window.vatLabelOpp = () => (window.vatOn() ? 'ללא מע״מ' : 'כולל מע״מ');
 

@@ -908,7 +908,7 @@ const OrderBuilder = ({ supplierId, onBack }) => {
             <div className="between" style={{ fontSize: 16, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
               <span style={{ fontWeight: 700 }}>סה״כ</span>
               <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--accent-strong)' }}>
-                ₪{(cartTotal * 1.18).toFixed(2)}
+                ₪{money.incl(cartTotal).toFixed(2)}
               </span>
             </div>
           </div>
@@ -939,7 +939,7 @@ const OrderBuilder = ({ supplierId, onBack }) => {
           <button className="cart-bar" onClick={() => setCartOpen(true)}>
             <span>🛒 {cartItems.length} פריטים · {cartUnits} יח׳</span>
             <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-              ₪{(cartTotal * 1.18).toFixed(0)} · הצג
+              ₪{money.incl(cartTotal).toFixed(0)} · הצג
             </span>
           </button>
         )}
@@ -985,7 +985,7 @@ const WhatsAppExportModal = ({ supplier, items, total, branch, onClose }) => {
     `סה״כ פריטים: ${items.length}`,
     `סה״כ יחידות: ${items.reduce((a, x) => a + x.qty, 0)}`,
     `סה״כ לפני מע״מ: ₪${total.toFixed(2)}`,
-    `*סה״כ כולל מע״מ: ₪${(total * 1.18).toFixed(2)}*`,
+    `*סה״כ כולל מע״מ: ₪${money.incl(total).toFixed(2)}*`,
     ``,
     `תודה! 🙏`,
   ].join('\n');
@@ -1138,7 +1138,7 @@ const PdfExportModal = ({ supplier, items, total, branch, onClose }) => {
           <div className="between" style={{ borderTop: '2px solid var(--ink)', paddingTop: 6, fontSize: 16 }}>
             <span style={{ fontWeight: 800 }}>סה״כ לתשלום:</span>
             <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-              ₪{(total * 1.18).toFixed(2)}
+              ₪{money.incl(total).toFixed(2)}
             </span>
           </div>
         </div>

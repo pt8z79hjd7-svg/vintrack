@@ -117,7 +117,7 @@ function TopStatsBar({ activeBranch, onNav }) {
       <button className="topstat topstat-accent" onClick={() => onNav('inventory')}
         title={`ערך המלאי לפי עלות. ${window.vatLabelOpp ? window.vatLabelOpp() : 'ללא מע״מ'}: ${fmt(Math.round(invVal * (window.vatMultOpp ? window.vatMultOpp() : 1)))} — לחץ לחלוקה לפי סניפים`}>
         <div className="topstat-label">ערך מלאי</div>
-        <div className="topstat-value">{fmt(Math.round(invVal * (window.vatMult ? window.vatMult() : 1.18)))}</div>
+        <div className="topstat-value">{fmt(Math.round(invVal * money.vatMult()))}</div>
         <div className="topstat-sub">לפי עלות · {window.vatLabel ? window.vatLabel() : 'כולל מע״מ'}</div>
       </button>
     </div>
@@ -232,7 +232,7 @@ function App() {
   const _approved = window.APPROVED_PRODUCTS || new Set();
   const newProdBadge = PRODUCTS.filter(p => !_approved.has(p.sku) && (!p.cost || p.cost <= 0 || !p.price || p.price <= 0)).length;
   const pricingBadge = PRODUCTS.filter(p => !p.isGeneric && p.cost > 0 && (p.stock.mikado + p.stock.kohav) > 0
-    && (!(p.price > 0) || Math.abs(p.price - p.cost * 1.18) < 0.05)).length;
+    && (!(p.price > 0) || money.isFakePrice(p.price, p.cost))).length;
   // badge לפי תת-טאב; badge ל-hub = סכום הילדים (bubbling — שומר התראה במבט-על).
   const subBadgeOf = (hubId, subId) => {
     if (hubId === 'ops' && subId === 'orders') return ordersBadge || undefined;

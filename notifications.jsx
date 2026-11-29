@@ -51,7 +51,7 @@ function buildAlerts() {
     out.push({ id: 'noprice', n: noPrice, tone: 'warn', icon: '🆕',
       title: `${noPrice} מוצרים בלי מחיר או עלות`, detail: 'ממתינים לאישור במוצרים חדשים.', nav: 'new-products' });
   }
-  const fake = P.filter((p) => p.cost > 0 && p.price > 0 && p.total > 0 && Math.abs(p.price - p.cost * 1.18) < 0.05).length;
+  const fake = P.filter((p) => p.cost > 0 && p.price > 0 && p.total > 0 && money.isFakePrice(p.price, p.cost)).length;
   if (fake) {
     out.push({ id: 'fake', n: fake, tone: 'info', icon: '💸',
       title: `${fake} מוצרים במלאי נמכרים במחיר עלות`, detail: 'מחיר המכירה שווה לעלות + מע"מ — חסר תמחור.', nav: 'pricing' });
