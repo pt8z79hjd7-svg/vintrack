@@ -204,6 +204,20 @@ const DailyExpanded = ({ date, hasData, activeBranch = 'both' }) => {
   // חריגות הנחה >5% — מסונן לפי בורר הסניף
   const _branchHe = activeBranch === 'mikado' ? 'מיקדו' : activeBranch === 'kohav' ? 'כוכב הצפון' : null;
   const _discAnom = (discount_anomalies || []).filter(x => !_branchHe || x.branch === _branchHe);
+  // חריגות מחיר: עד 29/11/2026 "רשמי" נלקח מעמ' G באקסל, שב-671 מוצרים = עלות×1.18 → "גבוה ב-50%" שקרי.
+  // לימים שנשמרו כך: מחליפים את הרשמי במחיר המדף מהאפליקציה, ומסירים מה שבטווח ±5% ממנו.
+  const _paFixed = (price_anomalies || []).map((pa) => {
+    const prod = (window.PRODUCTS || []).find((p) => p.name && pa.name && (p.name === pa.name || p.name.startsWith(pa.name) || pa.name.startsWith(p.name)));
+    if (!prod || !(prod.cost > 0) || !(Number(pa.official) <= prod.cost * 1.18 * 1.02 + 0.5)) return pa;
+    const shelfOk = prod.price > prod.cost * 1.18 * 1.02;
+    if (!shelfOk) return null;                      // אין מחיר מדף אמיתי — לא חריגה, זה "חסר תמחור"
+    const _m = String(pa.note || '').match(/\(([\d.]+) במקום/);   // מחיר הקופה לפני הנחה (כך הושווה בצינור)
+    const sold = _m ? Number(_m[1]) : Number(pa.actual);
+    const d = (sold - prod.price) / prod.price;
+    if (Math.abs(d) <= 0.05) return null;
+    return { ...pa, official: Math.round(prod.price * 10) / 10,
+             note: `מחיר ${d > 0 ? 'גבוה' : 'נמוך'} ב-${Math.abs(d * 100).toFixed(1)}% (${sold} במקום ${prod.price})` };
+  }).filter(Boolean).filter((x) => !_branchHe || !x.branch || x.branch === _branchHe);
 
   // התאמה לקופה: מחזור-נטו (אפליקציה) + הקפה B2B (פורטונה) + שוברים = גולמי קופה (דוח-Z)
   const _b2b = (external_clients || [])
@@ -479,8 +493,8 @@ const DailyExpanded = ({ date, hasData, activeBranch = 'both' }) => {
       )}
 
       {/* ⚠️ חריגות מחיר */}
-      {price_anomalies.length > 0 && (
-        <Card title="⚠️ חריגות מחיר" sub={`${price_anomalies.length} מוצרים נמכרו במחיר שונה מהרגיל`}>
+      {_paFixed.length > 0 && (
+        <Card title="⚠️ חריגות מחיר" sub={`${_paFixed.length} מוצרים נמכרו במחיר שונה מהרגיל`}>
           <div className="table-wrap">
             <table className="tbl">
               <thead>
@@ -494,7 +508,7 @@ const DailyExpanded = ({ date, hasData, activeBranch = 'both' }) => {
                 </tr>
               </thead>
               <tbody>
-                {price_anomalies.map((pa, i) => (
+                {_paFixed.map((pa, i) => (
                   <tr key={i}>
                     <td>{pa.name}</td>
                     <td style={{ textAlign: 'end', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>₪{pa.actual}</td>
@@ -741,7 +755,7 @@ const DailyExpanded = ({ date, hasData, activeBranch = 'both' }) => {
 
       {/* אם הכל ריק */}
       {top_sellers.length === 0 && generic_05.length === 0 && _discAnom.length === 0 && _clubTot === 0
-        && price_anomalies.length === 0 && new_products.length === 0 && promoEntries.length === 0
+        && _paFixed.length === 0 && new_products.length === 0 && promoEntries.length === 0
         && incoming_purchases.length === 0 && incoming_transfers.length === 0
         && external_clients.length === 0 && (
         <Card>
