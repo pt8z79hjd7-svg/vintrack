@@ -64,7 +64,7 @@ const ACCENT_PRESETS = {
 
 // ─── פס KPI עליון קבוע — מחזור יומי/חודשי, רווח גולמי, ערך מלאי (בכל מסך) ───
 function TopStatsBar({ activeBranch, onNav }) {
-  const VAT = 1.18;
+  const VAT = window.vatMult ? window.vatMult() : 1.18;   // מכבד את הגדרת "כולל/ללא מע"מ" (היה קבוע 1.18)
   const fmt = window.fmtCurrency || ((v) => `₪${Math.round(v || 0).toLocaleString('he-IL')}`);
   const pickBranch = (o) => activeBranch === 'mikado' ? (o.mikado || 0)
                           : activeBranch === 'kohav'  ? (o.kohav || 0)
