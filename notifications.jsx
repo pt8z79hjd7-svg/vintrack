@@ -23,6 +23,13 @@ function buildAlerts() {
       detail: 'המחזור החודשי נמוך מהקופה עד שהימים יורדו מחדש.',
       lines: cov.slice(-10).map((d) => String(d).split('-').reverse().join('/')) });
   }
+  const unkWh = Object.entries((window.REGISTER_PRICES && window.REGISTER_PRICES.unknown_wh) || {});
+  if (unkWh.length) {
+    out.push({ id: 'unknown_wh', n: unkWh.length, tone: 'danger', icon: '🏬',
+      title: `שם מחסן לא מוכר בקופה: ${unkWh.map((x) => x[0]).join(', ')}`,
+      detail: 'כנראה שונה שם סניף ב-CashOnTab — המכירות שלו עלולות להישייך לסניף הלא נכון עד שהשם יתווסף למיפוי.',
+      lines: unkWh.map((x) => `${x[0]} · ${x[1]} מסמכים ב-14 יום`) });
+  }
   const negM = P.filter((p) => p.stock.mikado < 0).length;
   const negK = P.filter((p) => p.stock.kohav < 0).length;
   if (negM + negK > 0) {
