@@ -13,6 +13,187 @@ const Modal = ({ onClose, title, children, footer, width }) => (
   </div>
 );
 
+// === מכירות חודשיות + יחידות לפי מבצע (settings['product_monthly'], product_monthly_sales.py) ===
+// נטען בעצלתיים בפתיחת כרטיס מוצר ראשונה (~280KB) — לא בטעינת האפליקציה.
+const _PM_HE = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+const _pmLoad = () => {
+  if (!window._pmPromise) {
+    window._pmPromise = window.sb.from('settings').select('value').eq('key', 'product_monthly').maybeSingle()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        let v = data && data.value;
+        if (typeof v === 'string') v = JSON.parse(v);
+        return v || null;
+      })
+      .catch((e) => { window._pmPromise = null; throw e; });
+  }
+  return window._pmPromise;
+};
+const _pmNb = (b) => String(b || '').replace(/\D/g, '').replace(/^0+/, '');
+const _pmFmt = (x) => (Math.round(x * 10) / 10).toLocaleString('he-IL');
+
+const MonthlySalesCard = ({ product }) => {
+  const [pm, setPm] = React.useState(null);
+  const [err, setErr] = React.useState('');
+  React.useEffect(() => {
+    let live = true;
+    _pmLoad().then((v) => { if (live) setPm(v || false); })
+             .catch((e) => { if (live) setErr(e.message || String(e)); });
+    return () => { live = false; };
+  }, []);
+
+  // 13 חודשים אחורה מהחודש הנוכחי (החדש למעלה)
+  const months = React.useMemo(() => {
+    const out = [], d = new Date();
+    for (let i = 0; i < 13; i++) {
+      const dt = new Date(d.getFullYear(), d.getMonth() - i, 1);
+      out.push({ key: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`,
+                 label: `${_PM_HE[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`, current: i === 0 });
+    }
+    return out;
+  }, []);
+
+  const rec = React.useMemo(() => {
+    if (!pm || !pm.products) return null;
+    const keys = [product.sku].concat(product.extra || []);
+    for (let i = 0; i < keys.length; i++) {
+      const r = pm.products[_pmNb(keys[i])];
+      if (r) return r;
+    }
+    return null;
+  }, [pm, product.sku]);
+
+  const head = (
+    <div className="between" style={{ marginBottom: 12 }}>
+      <div style={{ fontWeight: 700, fontSize: 13 }}>📈 מכירות לפי חודש</div>
+      {pm && <div className="muted" style={{ fontSize: 11 }}>עודכן {pm.updated}</div>}
+    </div>
+  );
+  const wrap = (body) => (
+    <div className="card" style={{ background: 'var(--surface)' }}><div style={{ padding: 16 }}>{head}{body}</div></div>
+  );
+  if (err) return wrap(<div className="muted" style={{ fontSize: 12 }}>טעינה נכשלה: {err}</div>);
+  if (pm === null) return wrap(<div className="muted" style={{ fontSize: 12 }}>טוען…</div>);
+  if (pm === false) return wrap(<div className="muted" style={{ fontSize: 12 }}>הנתונים יופיעו אחרי המחזור הבא.</div>);
+  if (!rec) return wrap(<div className="muted" style={{ fontSize: 12 }}>לא נמכר ב-13 החודשים האחרונים.</div>);
+
+  const M = rec.m || {}, P = rec.p || {};
+  const rows = months.map((mo) => {
+    const a = M[mo.key] || [0, 0, 0, 0];
+    let promo = 0;
+    Object.keys(P).forEach((name) => { const v = P[name][mo.key]; if (v) promo += v[0] + v[1]; });
+    const ext = (a[2] || 0) + (a[3] || 0);
+    return { key: mo.key, label: mo.label, current: mo.current,
+             mik: a[0], koh: a[1], ext: ext, total: a[0] + a[1] + ext, promo: promo };
+  });
+  const hasExt = rows.some(r => r.ext);
+  const max = Math.max(1, ...rows.map(r => r.total));
+  const full = rows.filter(r => !r.current);
+  const last3 = full.slice(0, 3);
+  const avg3 = last3.reduce((s, r) => s + r.total, 0) / 3;
+  const avg3m = last3.reduce((s, r) => s + r.mik, 0) / 3;
+  const avg3k = last3.reduce((s, r) => s + r.koh, 0) / 3;
+  const sum12 = full.reduce((s, r) => s + r.total, 0);
+  let best = null;
+  full.forEach((r) => { if (!best || r.total > best.total) best = r; });
+  const recentKeys = new Set([months[0].key].concat(last3.map(r => r.key)));
+
+  const promoRows = Object.keys(P).map((name) => {
+    let m = 0, k = 0, l3 = 0;
+    Object.keys(P[name]).forEach((ym) => {
+      const v = P[name][ym];
+      m += v[0]; k += v[1];
+      if (recentKeys.has(ym)) l3 += v[0] + v[1];
+    });
+    return { name: name, m: m, k: k, total: m + k, l3: l3 };
+  }).sort((a, b) => b.total - a.total);
+  const allUnits = rows.reduce((s, r) => s + r.total, 0);
+  const promoUnits = promoRows.reduce((s, r) => s + r.total, 0);
+  const pct = (x) => (allUnits > 0 ? Math.round(x / allUnits * 100) + '%' : '—');
+  const cell = (x) => (x ? _pmFmt(x) : <span className="muted">—</span>);
+
+  const td = { fontVariantNumeric: 'tabular-nums', textAlign: 'center' };
+  const stat = (label, value, sub) => (
+    <div>
+      <div className="muted" style={{ fontSize: 11 }}>{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {sub && <div className="muted" style={{ fontSize: 10 }}>{sub}</div>}
+    </div>
+  );
+
+  return wrap(<>
+    <div className="grid-3" style={{ marginBottom: 14 }}>
+      {stat('ממוצע חודשי (3 ח׳ אחרונים)', _pmFmt(avg3), `מיקדו ${_pmFmt(avg3m)} · כוכב ${_pmFmt(avg3k)}`)}
+      {stat('סה״כ 12 חודשים', _pmFmt(sum12), `${_pmFmt(sum12 / 12)} לחודש בממוצע`)}
+      {stat('החודש החזק', best && best.total ? best.label : '—', best && best.total ? `${_pmFmt(best.total)} יח׳` : '')}
+    </div>
+    <div className="table-wrap" style={{ maxHeight: 300, overflowY: 'auto' }}>
+      <table className="tbl tbl-compact" style={{ fontSize: 12 }}>
+        <thead><tr>
+          <th>חודש</th><th style={td}>מיקדו</th><th style={td}>כוכב</th>
+          {hasExt && <th style={td} title="וולט / תן-ביס / B2B / טעימות">חיצוני</th>}
+          <th style={td}>סה״כ</th><th style={td} title="מתוך הסה״כ — יחידות שנמכרו במבצע">במבצע</th>
+          <th style={{ width: '26%' }}></th>
+        </tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} style={{ cursor: 'default' }}>
+              <td>{r.label}{r.current && <span className="muted" style={{ fontSize: 10 }}> (עד היום)</span>}</td>
+              <td style={td}>{cell(r.mik)}</td>
+              <td style={td}>{cell(r.koh)}</td>
+              {hasExt && <td style={td}>{cell(r.ext)}</td>}
+              <td style={{ ...td, fontWeight: 700 }}>{r.total ? _pmFmt(r.total) : <span className="muted">0</span>}</td>
+              <td style={td}>{cell(r.promo)}</td>
+              <td>
+                <div style={{ height: 8, borderRadius: 4, background: 'var(--line)', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.max(0, r.total) / max * 100}%`, height: '100%',
+                                background: 'var(--accent)', opacity: r.current ? 0.45 : 1 }} />
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div style={{ fontWeight: 700, fontSize: 13, margin: '16px 0 8px' }}>
+      🏷️ נמכר במבצעים <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>(13 ח׳)</span>
+    </div>
+    {promoRows.length === 0 ? (
+      <div className="muted" style={{ fontSize: 12 }}>לא נמכר במבצע כמותי (3 ב-110, 2 ב-100 וכו׳) ב-13 החודשים האחרונים.</div>
+    ) : (
+      <div className="table-wrap">
+        <table className="tbl tbl-compact" style={{ fontSize: 12 }}>
+          <thead><tr>
+            <th>מבצע</th><th style={td}>מיקדו</th><th style={td}>כוכב</th><th style={td}>סה״כ</th>
+            <th style={td}>3 ח׳ + החודש</th><th style={td}>% מהמכירות</th>
+          </tr></thead>
+          <tbody>
+            {promoRows.map((r) => (
+              <tr key={r.name} style={{ cursor: 'default' }}>
+                <td><Badge tone="accent">{r.name}</Badge></td>
+                <td style={td}>{cell(r.m)}</td>
+                <td style={td}>{cell(r.k)}</td>
+                <td style={{ ...td, fontWeight: 700 }}>{_pmFmt(r.total)}</td>
+                <td style={td}>{cell(r.l3)}</td>
+                <td style={td}>{pct(r.total)}</td>
+              </tr>
+            ))}
+            <tr style={{ cursor: 'default' }}>
+              <td className="muted">ללא מבצע</td><td></td><td></td>
+              <td style={{ ...td, fontWeight: 700 }}>{_pmFmt(allUnits - promoUnits)}</td><td></td>
+              <td style={td}>{pct(allUnits - promoUnits)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    )}
+    <div className="muted" style={{ fontSize: 10, marginTop: 8 }}>
+      יחידות נטו (מכירות פחות החזרות) מקבלות הקופה{hasExt ? ' + חיצוני (וולט/תן-ביס/B2B)' : ''}. אריזות ממוזגות מוצגות ביחידות. החודש הנוכחי חלקי ולא נכלל בממוצע.
+    </div>
+  </>);
+};
+
 // === Product detail with parallel import ===
 const ProductDetailModal = ({ product, onClose }) => {
   const cat = CATEGORIES.find(c => c.id === product.cat)?.label;
@@ -362,6 +543,9 @@ const ProductDetailModal = ({ product, onClose }) => {
             )}
           </div>
         </div>
+
+        {/* מכירות חודשיות + מבצעים — לצורך הזמנה */}
+        {!isGen && <MonthlySalesCard product={product} />}
 
         {/* מבצע לקוחות — שיוך + חישוב רווח אמיתי במחיר מבצע (לא רלוונטי לפריט כללי) */}
         {!isGen && (<>

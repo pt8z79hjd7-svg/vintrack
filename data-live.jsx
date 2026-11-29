@@ -92,7 +92,7 @@ async function loadAllData() {
     sb.from('product_approvals').select('barcode'),
     sb.from('promo_categories').select('*').order('price_total'),
     sb.from('product_promos').select('*'),
-    sb.from('settings').select('key,value'),   // הגדרות גלובליות (יעד רווח, מינ׳ לפי קטגוריה) — graceful אם הטבלה חסרה
+    sb.from('settings').select('key,value').neq('key', 'product_monthly'),  // הגדרות גלובליות; product_monthly (~270KB) נטען בעצלתיים בכרטיס מוצר. (יעד רווח, מינ׳ לפי קטגוריה) — graceful אם הטבלה חסרה
     sb.from('monthly_finance').select('*'),    // הוצאות + הכנסות חוץ-קופה — graceful אם הטבלה חסרה
     sb.from('employees').select('*').eq('is_active', true).order('name'),  // עובדים פעילים — graceful אם הטבלה חסרה
     sb.from('employee_hours').select('*'),     // שעות לפי חודש — graceful אם הטבלה חסרה
