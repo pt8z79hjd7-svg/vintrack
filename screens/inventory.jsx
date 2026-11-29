@@ -194,7 +194,13 @@ const Inventory = ({ onOpen, onOpenScan, activeBranch = 'both' }) => {
                         </div>
                         <div className="mcard-sub">{p.sku} · {supName} · {catLabel}</div>
                       </div>
-                      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>₪{p.price.toFixed(2)}</div>
+                      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textAlign: 'end' }}
+                           onClick={p.isGeneric ? undefined : (e) => { e.stopPropagation(); window.openPriceEditor(p); }}>
+                        ₪{p.price.toFixed(2)}
+                        {!p.isGeneric && p.cost > 0 && p.price > 0 && (
+                          <div style={{ fontSize: 10.5, color: p.margin < 0 ? 'var(--danger)' : p.margin < 10 ? 'var(--warn)' : 'var(--ink-3)' }}>{p.margin.toFixed(0)}% ✎</div>
+                        )}
+                      </div>
                     </div>
                     <div className="mcard-meta">
                       {(activeBranch === 'both' || activeBranch === 'mikado') && (
@@ -287,8 +293,15 @@ const Inventory = ({ onOpen, onOpenScan, activeBranch = 'both' }) => {
                     <td className="mono-tiny">{p.sku}</td>
                     <td><Badge tone="accent">{catLabel}</Badge></td>
                     <td>{supName}</td>
-                    <td style={{ textAlign: 'end', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                    <td style={{ textAlign: 'end', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+                        onClick={isGen ? undefined : (e) => { e.stopPropagation(); window.openPriceEditor(p); }}
+                        title={isGen ? undefined : 'לחץ לשינוי מחיר'} className={isGen ? '' : 'price-edit-cell'}>
                       ₪{p.price.toFixed(2)}
+                      {!isGen && p.cost > 0 && p.price > 0 && (
+                        <div style={{ fontSize: 10.5, fontWeight: 600, color: p.margin < 0 ? 'var(--danger)' : p.margin < 10 ? 'var(--warn)' : 'var(--ink-3)' }}>
+                          {p.margin.toFixed(0)}%{Math.abs(p.price - p.cost * 1.18) < 0.05 ? ' · חסר תמחור' : ''}
+                        </div>
+                      )}
                     </td>
                     {(activeBranch === 'both' || activeBranch === 'mikado') && (
                       <td style={{ textAlign: 'center' }}>

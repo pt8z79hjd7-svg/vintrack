@@ -10,6 +10,7 @@ const NAV_HUBS = [
     { id: 'new',      label: 'מוצרים חדשים',  Icon: IPlus },
     { id: 'analysis', label: 'ניתוח',         Icon: IPercent },
     { id: 'dead',     label: 'מלאי מת',       Icon: ITag },
+    { id: 'pricing',  label: 'תמחור',         Icon: ICoin },
   ] },
   { id: 'ops',       label: 'תפעול',   Icon: ITruck, subs: [
     { id: 'orders',    label: 'הזמנות',  Icon: ITruck },
@@ -34,6 +35,7 @@ const NAV_ALIAS = {
   'new-products':   { hub: 'inventory', sub: 'new' },
   analysis:         { hub: 'inventory', sub: 'analysis' },
   'dead-stock':     { hub: 'inventory', sub: 'dead' },
+  pricing:          { hub: 'inventory', sub: 'pricing' },
   orders:           { hub: 'ops',       sub: 'orders' },
   transfers:        { hub: 'ops',       sub: 'transfers' },
   promos:           { hub: 'ops',       sub: 'promos' },
@@ -214,6 +216,7 @@ function App() {
   };
   // ניווט גלובלי — לרכיבים עמוקים שלא מקבלים onNav (למשל DailyExpanded → הגדרות). בלי deps → תמיד טרי.
   useEffect(() => { window.vintrackNav = handleNav; });
+  useEffect(() => { window.openPriceEditor = (product, preset) => setModal({ kind: 'price', product, preset }); }, []);
   const handleOpen = (kind, product) => setModal({ kind, product });
   const closeModal = () => setModal(null);
 
@@ -228,12 +231,15 @@ function App() {
   const negBadge = PRODUCTS.filter(p => p.stock.mikado < 0 || p.stock.kohav < 0).length || undefined;
   const _approved = window.APPROVED_PRODUCTS || new Set();
   const newProdBadge = PRODUCTS.filter(p => !_approved.has(p.sku) && (!p.cost || p.cost <= 0 || !p.price || p.price <= 0)).length;
+  const pricingBadge = PRODUCTS.filter(p => !p.isGeneric && p.cost > 0 && (p.stock.mikado + p.stock.kohav) > 0
+    && (!(p.price > 0) || Math.abs(p.price - p.cost * 1.18) < 0.05)).length;
   // badge לפי תת-טאב; badge ל-hub = סכום הילדים (bubbling — שומר התראה במבט-על).
   const subBadgeOf = (hubId, subId) => {
     if (hubId === 'ops' && subId === 'orders') return ordersBadge || undefined;
     if (hubId === 'ops' && subId === 'transfers') return transfersBadge || undefined;
     if (hubId === 'inventory' && subId === 'stock') return negBadge || undefined;
     if (hubId === 'inventory' && subId === 'new') return newProdBadge || undefined;
+    if (hubId === 'inventory' && subId === 'pricing') return pricingBadge || undefined;
     return undefined;
   };
   const hubBadgeOf = (hubId) => {
@@ -399,6 +405,7 @@ function App() {
         {hub === 'inventory' && sub === 'new'      && <NewProducts onOpen={handleOpen} activeBranch={activeBranch} />}
         {hub === 'inventory' && sub === 'analysis' && <Analysis activeBranch={activeBranch} onOpen={handleOpen} />}
         {hub === 'inventory' && sub === 'dead' && <DeadStock activeBranch={activeBranch} onOpen={handleOpen} />}
+        {hub === 'inventory' && sub === 'pricing' && <Pricing activeBranch={activeBranch} onOpen={handleOpen} />}
 
         {hub === 'ops' && sub === 'orders' && (
           activeSupplier
@@ -448,6 +455,7 @@ function App() {
       {modal?.kind === 'add'    && <AddProductModal onClose={closeModal} initialBarcode={modal.barcode || ''} />}
       {modal?.kind === 'detail' && <ProductDetailModal product={modal.product} onClose={closeModal} />}
       {modal?.kind === 'order'  && <OrderModal product={modal.product} onClose={closeModal} />}
+      {modal?.kind === 'price'  && <PriceEditor product={modal.product} preset={modal.preset} onClose={closeModal} />}
 
       {/* Scanner */}
       {scannerOpen && (

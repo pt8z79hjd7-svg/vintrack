@@ -165,7 +165,9 @@ async function loadAllData() {
       } : null,
       extra: p.extra_barcodes || [],
       weekly: n(p.weekly_velocity),
-      margin: n(p.profit_margin),
+      // מרווח על נטו: (מחיר÷1.18 − עלות) ÷ (מחיר÷1.18). profit_margin ב-DB חושב בלי להוריד מע"מ ל-160 מוצרים.
+      margin: (n(p.sell_price) > 0 && n(p.cost_price) > 0)
+        ? Math.round((n(p.sell_price) / 1.18 - n(p.cost_price)) / (n(p.sell_price) / 1.18) * 1000) / 10 : 0,
       is_promo: !!p.is_promo,
       min_stock: n(p.min_stock),
       effective_sell_price: p.effective_sell_price != null ? n(p.effective_sell_price) : null,
@@ -462,6 +464,7 @@ async function loadAllData() {
   // נטען מ-Supabase; אם הטבלה חסרה (setR.error) — fallback ל-localStorage כדי שהמכשיר הראשי עדיין יעבוד.
   let ALERTS_LIVE = null;  // התראות מהצינור (settings['alerts_live']) — הנחות ספק שלא הוקלדו
   let COVERAGE_ATTENTION = [];  // ימים חסרים/חלקיים מול הקופה (settings['daily_coverage'].attention)
+  let PRICE_HISTORY = null;  // שינויי מחיר/עלות מהאפליקציה (settings['price_history'], נכתב ע"י pull_from_supabase)
   let CLUB_LIVE = null;    // חברי מועדון (settings['club_live'], נכתב ע"י club_members.py)
   let BONUS_LIVE = null;   // בונוס צוות לפי סכום-קבלה (settings['bonus_live'], נכתב ע"י הצינור)
   const SETTINGS = { profitTarget: 25, defaultMin: 3, categoryMin: {}, showInclVat: true };
@@ -483,6 +486,11 @@ async function loadAllData() {
           if (r.key === 'alerts_live') ALERTS_LIVE = av;
           else if (Array.isArray(av.attention)) COVERAGE_ATTENTION = av.attention;
         }
+      }
+      else if (r.key === 'price_history') {
+        let hv = r.value;
+        try { if (typeof hv === 'string') hv = JSON.parse(hv); } catch { hv = null; }
+        if (hv && typeof hv === 'object' && Array.isArray(hv.items)) PRICE_HISTORY = hv;
       }
       else if (r.key === 'club_live') {
         let cv = r.value;
@@ -637,7 +645,7 @@ async function loadAllData() {
     BRANCHES, CATEGORIES, SUPPLIERS, PRODUCTS: PRODUCTS_FINAL, MONTHLY, DAILY_SAMPLE, DAILY_BY_DATE,
     ORDERS, TRANSFERS, PROMOTIONS, ACTIVITY: [], INVENTORY_VALUE_BY_MONTH, INVENTORY_VALUE_TOTAL,
     DAILY_DETAILS, APPROVED_PRODUCTS,
-    PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, COVERAGE_ATTENTION,
+    PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, PRICE_HISTORY, COVERAGE_ATTENTION,
     EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS,
     SUPPLIER_PURCHASES, SUPPLIER_TERMS,
     BARCODE_ALIAS: _barcodeAlias,

@@ -47,7 +47,7 @@ function buildAlerts() {
   const fake = P.filter((p) => p.cost > 0 && p.price > 0 && p.total > 0 && Math.abs(p.price - p.cost * 1.18) < 0.05).length;
   if (fake) {
     out.push({ id: 'fake', n: fake, tone: 'info', icon: '💸',
-      title: `${fake} מוצרים במלאי נמכרים במחיר עלות`, detail: 'מחיר המכירה שווה לעלות + מע"מ — חסר תמחור.', nav: 'dead-stock' });
+      title: `${fake} מוצרים במלאי נמכרים במחיר עלות`, detail: 'מחיר המכירה שווה לעלות + מע"מ — חסר תמחור.', nav: 'pricing' });
   }
   const ord = (window.ORDERS || []).filter((o) => o.status !== 'completed').length;
   if (ord) out.push({ id: 'orders', n: ord, tone: 'info', icon: '🚚', title: `${ord} הזמנות פתוחות`, nav: 'orders' });
