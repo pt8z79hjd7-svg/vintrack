@@ -463,6 +463,7 @@ async function loadAllData() {
   // נטען מ-Supabase; אם הטבלה חסרה (setR.error) — fallback ל-localStorage כדי שהמכשיר הראשי עדיין יעבוד.
   let ALERTS_LIVE = null;  // התראות מהצינור (settings['alerts_live']) — הנחות ספק שלא הוקלדו
   let COVERAGE_ATTENTION = [];  // ימים חסרים/חלקיים מול הקופה (settings['daily_coverage'].attention)
+  let HEALTH_LIVE = null;      // בדיקות-אמת מהמחזור (settings['health_live'], health_check.py)
   let REGISTER_PRICES = null;  // מחיר מדף בקופה לכל ברקוד (settings['register_prices'], register_prices.py)
   let PRICE_HISTORY = null;  // שינויי מחיר/עלות מהאפליקציה (settings['price_history'], נכתב ע"י pull_from_supabase)
   let CLUB_LIVE = null;    // חברי מועדון (settings['club_live'], נכתב ע"י club_members.py)
@@ -486,6 +487,11 @@ async function loadAllData() {
           if (r.key === 'alerts_live') ALERTS_LIVE = av;
           else if (Array.isArray(av.attention)) COVERAGE_ATTENTION = av.attention;
         }
+      }
+      else if (r.key === 'health_live') {
+        let hv = r.value;
+        try { if (typeof hv === 'string') hv = JSON.parse(hv); } catch { hv = null; }
+        if (hv && Array.isArray(hv.checks)) HEALTH_LIVE = hv;
       }
       else if (r.key === 'register_prices') {
         let rv = r.value;
@@ -650,7 +656,7 @@ async function loadAllData() {
     BRANCHES, CATEGORIES, SUPPLIERS, PRODUCTS: PRODUCTS_FINAL, MONTHLY, DAILY_SAMPLE, DAILY_BY_DATE,
     ORDERS, TRANSFERS, PROMOTIONS, ACTIVITY: [], INVENTORY_VALUE_BY_MONTH, INVENTORY_VALUE_TOTAL,
     DAILY_DETAILS, APPROVED_PRODUCTS,
-    PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, PRICE_HISTORY, REGISTER_PRICES, COVERAGE_ATTENTION,
+    PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, PRICE_HISTORY, REGISTER_PRICES, HEALTH_LIVE, COVERAGE_ATTENTION,
     EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS,
     SUPPLIER_PURCHASES, SUPPLIER_TERMS,
     BARCODE_ALIAS: _barcodeAlias,

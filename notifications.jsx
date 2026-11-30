@@ -23,6 +23,11 @@ function buildAlerts() {
       detail: 'המחזור החודשי נמוך מהקופה עד שהימים יורדו מחדש.',
       lines: cov.slice(-10).map((d) => String(d).split('-').reverse().join('/')) });
   }
+  // בדיקות-אמת מהמחזור (health_check.py) — כל בדיקה שנכשלה = התראה
+  ((window.HEALTH_LIVE && window.HEALTH_LIVE.checks) || []).filter((c) => !c.ok).forEach((c) => {
+    out.push({ id: 'health_' + c.id, n: (c.lines || []).length || 1, tone: c.sev === 'danger' ? 'danger' : 'warn', icon: '🩺',
+      title: c.title, detail: (c.detail ? c.detail + ' · ' : '') + `בדיקה ${window.HEALTH_LIVE.updated}`, lines: c.lines });
+  });
   const unkWh = Object.entries((window.REGISTER_PRICES && window.REGISTER_PRICES.unknown_wh) || {});
   if (unkWh.length) {
     out.push({ id: 'unknown_wh', n: unkWh.length, tone: 'danger', icon: '🏬',
