@@ -774,14 +774,17 @@ const Settings = ({ activeBranch = 'both' }) => {
           {/* כותרת עמודות פר-סניף */}
           {(() => {
             const inSt = { width: '100%', textAlign: 'center', fontWeight: 700, padding: '6px 4px', fontVariantNumeric: 'tabular-nums' };
-            const splitRow = (label, vals, onCh, extra) => (
+            // שכר מחושב משעות (data-live) — נעול לעריכה כאן; עורכים שעות/תעריף בעובדים ← שכר
+            const _finRow = (window.FINANCE?.byMonth || {})[finMonth] || {};
+            const salLocked = _finRow.salaries_source === 'hours';
+            const splitRow = (label, vals, onCh, extra, locked) => (
               <div className="fin-split-row">
                 <div className="fin-split-label" style={{ fontWeight: 600, fontSize: 13 }}>{label}</div>
-                <input className="input" type="number" min="0" value={vals.mik ?? ''} placeholder="0"
+                <input className="input" type="number" min="0" value={vals.mik ?? ''} placeholder="0" disabled={locked}
                        onChange={(e) => onCh({ mik: e.target.value })} style={inSt} />
-                <input className="input" type="number" min="0" value={vals.koc ?? ''} placeholder="0"
+                <input className="input" type="number" min="0" value={vals.koc ?? ''} placeholder="0" disabled={locked}
                        onChange={(e) => onCh({ koc: e.target.value })} style={inSt} />
-                <input className="input" type="number" min="0" value={vals.sh ?? ''} placeholder="0"
+                <input className="input" type="number" min="0" value={vals.sh ?? ''} placeholder="0" disabled={locked}
                        onChange={(e) => onCh({ sh: e.target.value })} style={inSt} />
                 <span className="fin-split-extra">{extra || null}</span>
               </div>
@@ -801,8 +804,18 @@ const Settings = ({ activeBranch = 'both' }) => {
                 <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8, color: 'var(--danger)' }}>הוצאות (₪)</div>
                 <div className="cat-min-grid">
                   {colHead}
-                  {FIN_EXP_FIELDS.map(f => splitRow(f.label, finVals[f.k] || {},
-                    (patch) => setFinVals(v => ({ ...v, [f.k]: { ...(v[f.k] || {}), ...patch } }))))}
+                  {FIN_EXP_FIELDS.map(f => {
+                    const lock = f.k === 'salaries' && salLocked;
+                    return splitRow(
+                      lock ? <span>{f.label}<div className="muted" style={{ fontSize: 10.5, fontWeight: 400 }}>
+                               🕐 משעות · {_finRow.payroll_employees} עובדים · {_finRow.payroll_hours} ש׳
+                               {_finRow.salaries_manual > 0 && _finRow.salaries_manual !== _finRow.salaries_calculated
+                                 ? ` · ידני היה ₪${Math.round(_finRow.salaries_manual).toLocaleString('he-IL')}` : ''}
+                             </div></span> : f.label,
+                      finVals[f.k] || {},
+                      (patch) => setFinVals(v => ({ ...v, [f.k]: { ...(v[f.k] || {}), ...patch } })),
+                      null, lock);
+                  })}
                   {finLines.filter(l => l.type === 'expense').map(l => splitRow(
                     <input className="input" value={l.label} placeholder="שם ההוצאה…"
                            onChange={(e) => updFinLine(l.id, { label: e.target.value })}

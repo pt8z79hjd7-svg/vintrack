@@ -558,7 +558,58 @@ async function loadAllData() {
       finRows = Object.keys(ls).map((m) => ({ month: m, ...ls[m] }));
     } catch { /* noop */ }
   }
-  finRows.forEach((r) => { if (r.month) FINANCE.byMonth[r.month] = mkFin(r); });
+  // ─── שכר משעות: לכל חודש עם שעות (employee_hours, מ-CashOnTab או הזנה ידנית) — עלות-מעסיק
+  // מחושבת דורסת את שכר-העובדים הידני (בכל החודשים, לא רק הנוכחי). הידני נשמר ב-salaries_manual.
+  const _payByMonth = {};
+  EMPLOYEES.forEach((emp) => {
+    Object.keys(EMPLOYEE_HOURS).forEach((key) => {
+      if (!key.startsWith(emp.id + '__')) return;
+      const h = EMPLOYEE_HOURS[key];
+      const reg = n(h.regular_hours), e125 = n(h.extra_hours_125), e150 = n(h.extra_hours_150);
+      const travel = n(h.travel), bonus = n(h.bonus);
+      if (reg + e125 + e150 + travel + bonus === 0) return;
+      const r = n(emp.hourly_rate);
+      const gross = reg * r + e125 * r * 1.25 + e150 * r * 1.5 + bonus;  // בונוס נושא הפרשות
+      const pension   = gross * n(emp.pension_pct) / 100;
+      const severance = gross * n(emp.severance_pct) / 100;
+      const fund      = emp.include_fund ? gross * n(emp.fund_pct) / 100 : 0;
+      const LO = 7522, HI = 46620;   // ב"ל מעסיק מדורג (זהה ל-calcBituachLeumi)
+      const bituach = gross <= LO ? gross * 0.0355
+        : gross <= HI ? LO * 0.0355 + (gross - LO) * 0.076 : LO * 0.0355 + (HI - LO) * 0.076;
+      const pm = _payByMonth[h.month] || (_payByMonth[h.month] = { total: 0, gross: 0, hours: 0, emps: 0 });
+      pm.total += gross + travel + pension + severance + fund + bituach;  // נסיעות בלי הפרשות
+      pm.gross += gross;
+      pm.hours += reg + e125 + e150;
+      pm.emps++;
+    });
+  });
+  const _finByMonth = {};
+  finRows.forEach((r) => { if (r.month) _finByMonth[r.month] = r; });
+  Object.keys(_payByMonth).forEach((m) => { if (!_finByMonth[m]) _finByMonth[m] = { month: m }; });
+  Object.values(_finByMonth).forEach((raw) => {
+    const pay = _payByMonth[raw.month];
+    if (!pay || pay.total <= 0) { FINANCE.byMonth[raw.month] = mkFin(raw); return; }
+    const calc = Math.round(pay.total);
+    const row = { ...raw, salaries: calc };
+    // שורת השכר בפיצול-הסניפים → "משותף" (השעות לא מפוצלות לסניף)
+    if (Array.isArray(raw.lines) && raw.lines.length) {
+      let hasSal = false;
+      row.lines = raw.lines.map((l) => {
+        if (l.k !== 'salaries') return l;
+        hasSal = true;
+        return { ...l, mikado: 0, kohav: 0, shared: calc };
+      });
+      if (!hasSal) row.lines = [{ k: 'salaries', label: 'שכר עובדים', type: 'expense', mikado: 0, kohav: 0, shared: calc }, ...row.lines];
+    }
+    const fm = mkFin(row);
+    fm.salaries_manual = n(raw.salaries);
+    fm.salaries_calculated = calc;
+    fm.salaries_gross = Math.round(pay.gross);
+    fm.payroll_hours = Math.round(pay.hours);
+    fm.payroll_employees = pay.emps;
+    fm.salaries_source = 'hours';
+    FINANCE.byMonth[raw.month] = fm;
+  });
   FINANCE.current = FINANCE.byMonth[curMonth] || mkFin({ month: curMonth });
   // צירוף רווח גולמי + הכנסות חוץ-קופה − הוצאות = רווח נטו (לחודש הנוכחי)
   // רכש חודשי: monthly_summary.purchases (מקובץ ההיסטוריה); אם חסר (חודשים אחרונים שעדיין
@@ -589,41 +640,6 @@ async function loadAllData() {
     m.plProfit = m.total + inc - purch - exp;
     m.purchases = purch;
   });
-
-  // ─── אם יש שעות עובדים לחודש הנוכחי — דרוס את salaries בעלות מעסיק האמיתית ───
-  if (EMPLOYEES.length && Object.keys(EMPLOYEE_HOURS).length) {
-    // חישוב מקומי כדי שלא נסמוך על window.totalPayrollForMonth שעדיין לא מוגדר
-    let _payTotal = 0, _payGross = 0, _payWith = 0;
-    EMPLOYEES.forEach((emp) => {
-      const h = EMPLOYEE_HOURS[`${emp.id}__${curMonth}`];
-      if (!h) return;
-      const reg = n(h.regular_hours), e125 = n(h.extra_hours_125), e150 = n(h.extra_hours_150);
-      const travel = n(h.travel), bonus = n(h.bonus);
-      if (reg + e125 + e150 + travel + bonus === 0) return;
-      _payWith++;
-      const r = n(emp.hourly_rate);
-      const gross = reg * r + e125 * r * 1.25 + e150 * r * 1.5 + bonus;  // בונוס נושא הפרשות
-      const pension   = gross * n(emp.pension_pct) / 100;
-      const severance = gross * n(emp.severance_pct) / 100;
-      const fund      = emp.include_fund ? gross * n(emp.fund_pct) / 100 : 0;
-      // ביטוח לאומי מעסיק (מדורג)
-      let bituach = 0;
-      const LO = 7522, HI = 46620;
-      if (gross <= LO) bituach = gross * 0.0355;
-      else if (gross <= HI) bituach = LO * 0.0355 + (gross - LO) * 0.076;
-      else bituach = LO * 0.0355 + (HI - LO) * 0.076;
-      _payGross += gross;
-      _payTotal += gross + travel + pension + severance + fund + bituach;  // נסיעות בלי הפרשות
-    });
-    if (_payWith > 0) {
-      FINANCE.current.salaries_calculated = Math.round(_payTotal);
-      FINANCE.current.salaries_gross = Math.round(_payGross);
-      FINANCE.current.payroll_employees = _payWith;
-      // החלף את הסכום הידני בעלות מעסיק המחושבת
-      FINANCE.current.totalExpense = FINANCE.current.totalExpense - FINANCE.current.salaries + _payTotal;
-      _recalcPL(FINANCE.current);
-    }
-  }
 
   // ─── מיזוג ייבוא מקביל: ברקודים מאוחדים מסוכמים תחת המוצר הראשי ───
   const _barcodeAlias = {};
