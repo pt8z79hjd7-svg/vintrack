@@ -1090,7 +1090,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     </td>
                     <td style={{ ...numS, fontWeight: 600, color: 'var(--ok)' }}>₪{gross.toLocaleString('he-IL')}</td>
                     <td style={{ ...numS, color: ext > 0 ? 'var(--accent-strong)' : ext < 0 ? 'var(--danger)' : 'var(--ink-3)' }}
-                        title={`הכנסה ₪${Math.round(finRow.incomeNet || 0).toLocaleString('he-IL')} − עלות סחורה וולט/תן-ביס ₪${Math.round(finRow.deliveryCogs || 0).toLocaleString('he-IL')}${finRow.deliveryCogsEst ? ' (משוערת — לא נרשם בקופה)' : ''} − עמלה ₪${Math.round(finRow.deliveryCommission || 0).toLocaleString('he-IL')} (ללא מע״מ)`}>
+                        title={`הכנסה ₪${Math.round(finRow.incomeNet || 0).toLocaleString('he-IL')} − עלות סחורה וולט/תן-ביס/חיצוני ₪${Math.round(finRow.deliveryCogs || 0).toLocaleString('he-IL')}${finRow.deliveryCogsEst ? ' (משוערת — לא נרשם בקופה)' : ''} − עמלה ₪${Math.round(finRow.deliveryCommission || 0).toLocaleString('he-IL')} (ללא מע״מ)`}>
                       {ext ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—'}
                     </td>
                     <td style={{ ...numS, color: exp > 0 ? 'var(--danger)' : 'var(--ink-3)' }}
@@ -1118,7 +1118,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
         )}
         <div className="muted" style={{ fontSize: 11, padding: 14, lineHeight: 1.5 }}>
           💡 <b>גישת רווחיות (P&L):</b> נמדדת רק <b>עלות הסחורה שנמכרה</b> בפועל (COGS) מול המכירות — לא כל הרכש.
-          <b>חוץ-קופה נטו</b> = הכנסות וולט/תן-ביס/חיצוני ללא מע״מ − עלות הסחורה שנשלחה (תעודות משלוח) − עמלה (וולט 17%, תן ביס ~12% — לפי הדוחות).
+          <b>חוץ-קופה נטו</b> = הכנסות וולט/תן-ביס/חיצוני ללא מע״מ − עלות הסחורה שיצאה (תעודות משלוח לוולט/תן-ביס/ניו בר/אירועים) − עמלה (וולט 17%, תן ביס ~12% — לפי הדוחות).
           <br />רווח נטו = רווח גולמי + חוץ-קופה נטו − הוצאות (שכר/שכ״ד/חשמל…). כל הסכומים ללא מע״מ — מחוץ-קופה ומההוצאות מורד המע״מ, חוץ משכר, ארנונה והוצאות שסומנו פטורות.
         </div>
       </Card>

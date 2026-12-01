@@ -464,6 +464,8 @@ async function loadAllData() {
   let ALERTS_LIVE = null;  // התראות מהצינור (settings['alerts_live']) — הנחות ספק שלא הוקלדו
   let COVERAGE_ATTENTION = [];  // ימים חסרים/חלקיים מול הקופה (settings['daily_coverage'].attention)
   let HEALTH_LIVE = null;      // בדיקות-אמת מהמחזור (settings['health_live'], health_check.py)
+  let MERGE_CANDIDATES = null; // "אותו מוצר, ברקוד אחר" (settings['merge_candidates'], merge_candidates.py)
+  let MERGE_DECISIONS = null;  // אישור/דחייה מהאפליקציה (settings['merge_decisions']) → product_merges.json במחזור
   let REGISTER_PRICES = null;  // מחיר מדף בקופה לכל ברקוד (settings['register_prices'], register_prices.py)
   let PRICE_HISTORY = null;  // שינויי מחיר/עלות מהאפליקציה (settings['price_history'], נכתב ע"י pull_from_supabase)
   let CLUB_LIVE = null;    // חברי מועדון (settings['club_live'], נכתב ע"י club_members.py)
@@ -495,6 +497,14 @@ async function loadAllData() {
         let hv = r.value;
         try { if (typeof hv === 'string') hv = JSON.parse(hv); } catch { hv = null; }
         if (hv && Array.isArray(hv.checks)) HEALTH_LIVE = hv;
+      }
+      else if (r.key === 'merge_candidates' || r.key === 'merge_decisions') {
+        let mv = r.value;
+        try { if (typeof mv === 'string') mv = JSON.parse(mv); } catch { mv = null; }
+        if (mv && typeof mv === 'object') {
+          if (r.key === 'merge_candidates') MERGE_CANDIDATES = mv;
+          else MERGE_DECISIONS = mv;
+        }
       }
       else if (r.key === 'register_prices') {
         let rv = r.value;
@@ -733,19 +743,30 @@ async function loadAllData() {
   // עד יוני 2026 הזמנות וולט/תן-ביס לא נרשמו בקופה כלל (לא תעודות משלוח, לא מכירה) → אין עלות מתעודות.
   // בחודש כזה (פחות מ-5 תעודות לערוץ, אבל הוזנה הכנסה) — עלות משוערת = ברוטו × יחס עלות/ברוטו של יוני–נוב' 2026
   // (וולט: עלות ₪46,730 ÷ ברוטו ₪107,916 = 0.43). דריסה: payment_model.delivery_cost_ratio = {wolt, tenbis}.
-  const _COST_RATIO = Object.assign({ wolt: 0.43, tenbis: 0.43 }, (PAYMENT_MODEL || {}).delivery_cost_ratio || {});
+  // מכירות חיצוניות (ניו בר B2B, אירועים/חתונות) — הסחורה יוצאת בתעודת משלוח / קבלה 100% הנחה (delivery_cogs 'external').
+  // אוק' 2026: ניו בר ₪35,000 ברוטו מול עלות ₪24,510 (0.83 מהנטו). כשהעלות שנמצאה < 30% מההכנסה נטו —
+  // הסחורה כנראה לא נרשמה → משוער 0.75 מההכנסה נטו.
+  const _COST_RATIO = Object.assign({ wolt: 0.43, tenbis: 0.43, external: 0.75 }, (PAYMENT_MODEL || {}).delivery_cost_ratio || {});
   function _chCogs(fin, dc, ch) {
-    const rec = dc[ch];
-    if (rec && n(rec.docs) >= 5) return { cost: n(rec.cost_excl), est: false };
-    const gross = n(fin[ch]);
-    if (gross > 0) return { cost: Math.max(n(rec && rec.cost_excl), gross * n(_COST_RATIO[ch])), est: true };
-    return { cost: n(rec && rec.cost_excl), est: false };
+    const key = ch === 'external' ? 'external' : ch;
+    const rec = dc[key];
+    const gross = n(ch === 'external' ? fin.external_sales : fin[ch]);
+    const found = n(rec && rec.cost_excl);
+    if (ch === 'external') {
+      const net = gross / _VM;
+      if (gross > 0 && found < net * 0.3) return { cost: Math.max(found, net * n(_COST_RATIO.external)), est: true };
+      return { cost: found, est: false };
+    }
+    if (rec && n(rec.docs) >= 5) return { cost: found, est: false };
+    if (gross > 0) return { cost: Math.max(found, gross * n(_COST_RATIO[ch])), est: true };
+    return { cost: found, est: false };
   }
   function _recalcPL(fin) {
     const dc = DELIVERY_COGS[fin.month] || {};
-    const _cw = _chCogs(fin, dc, 'wolt'), _ct = _chCogs(fin, dc, 'tenbis');
-    fin.deliveryCogs = _cw.cost + _ct.cost;
-    fin.deliveryCogsEst = _cw.est || _ct.est;   // עלות משוערת (לא מתעודות משלוח)
+    const _cw = _chCogs(fin, dc, 'wolt'), _ct = _chCogs(fin, dc, 'tenbis'), _cx = _chCogs(fin, dc, 'external');
+    fin.deliveryCogs = _cw.cost + _ct.cost + _cx.cost;
+    fin.externalCogs = _cx.cost;
+    fin.deliveryCogsEst = _cw.est || _ct.est || _cx.est;   // עלות משוערת (לא מתעודות משלוח)
     fin.deliveryCommission = n(fin.wolt) * n(_COMM.wolt) + n(fin.tenbis) * n(_COMM.tenbis);   // ללא מע"מ
     fin.extContribution = fin.incomeNet - fin.deliveryCogs - fin.deliveryCommission;   // תרומת חוץ-קופה נטו
     fin.vatOut = fin.revenue * (_VM - 1) + fin.vatOutExt;
@@ -879,6 +900,7 @@ async function loadAllData() {
     ORDERS, TRANSFERS, PROMOTIONS, ACTIVITY: [], INVENTORY_VALUE_BY_MONTH, INVENTORY_VALUE_TOTAL,
     DAILY_DETAILS, APPROVED_PRODUCTS,
     PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, PRICE_HISTORY, REGISTER_PRICES, HEALTH_LIVE, COVERAGE_ATTENTION,
+    MERGE_CANDIDATES, MERGE_DECISIONS,
     EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS, FIXED_EXPENSES, VAT_PERIODS,
     SUPPLIER_PURCHASES, SUPPLIER_TERMS,
     BARCODE_ALIAS: _barcodeAlias,
