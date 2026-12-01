@@ -389,13 +389,13 @@ const Settings = ({ activeBranch = 'both' }) => {
   const [editingEmpId, setEditingEmpId] = useState(null);   // null = מצב חדש, אחרת id לעריכה
   const [empForm, setEmpForm] = useState({
     name: '', last_name: '', hourly_rate: '',
-    pension_pct: 6.5, severance_pct: 8.33, fund_pct: 7.5, include_fund: true,
+    pension_pct: 6.5, severance_pct: 6, fund_pct: 7.5, include_fund: false,
   });
   const [empBusy, setEmpBusy] = useState(false);
 
   const resetEmpForm = () => {
     setEditingEmpId(null);
-    setEmpForm({ name: '', last_name: '', hourly_rate: '', pension_pct: 6.5, severance_pct: 8.33, fund_pct: 7.5, include_fund: true });
+    setEmpForm({ name: '', last_name: '', hourly_rate: '', pension_pct: 6.5, severance_pct: 6, fund_pct: 7.5, include_fund: false });
   };
 
   const startEditEmp = (emp) => {
@@ -404,9 +404,9 @@ const Settings = ({ activeBranch = 'both' }) => {
       name: emp.name || '', last_name: emp.last_name || '',
       hourly_rate: emp.hourly_rate ?? '',
       pension_pct: emp.pension_pct ?? 6.5,
-      severance_pct: emp.severance_pct ?? 8.33,
+      severance_pct: emp.severance_pct ?? 6,
       fund_pct: emp.fund_pct ?? 7.5,
-      include_fund: emp.include_fund !== false,
+      include_fund: !!emp.include_fund,
     });
   };
 
@@ -878,7 +878,7 @@ const Settings = ({ activeBranch = 'both' }) => {
             const inSt = { width: '100%', textAlign: 'center', fontWeight: 700, padding: '6px 4px', fontVariantNumeric: 'tabular-nums' };
             // שכר מחושב משעות (data-live) — נעול לעריכה כאן; עורכים שעות/תעריף בעובדים ← שכר
             const _finRow = (window.FINANCE?.byMonth || {})[finMonth] || {};
-            const salLocked = _finRow.salaries_source === 'hours';
+            const salLocked = _finRow.salaries_source === 'hours' || _finRow.salaries_source === 'payslip';
             // locked: true (כל השורה) או {mik,koc,sh} — תאים שמגיעים מהוצאה קבועה
             const _lk = (locked, c) => locked === true || !!(locked && locked[c]);
             const _fxSt = { background: 'var(--surface-2, rgba(0,0,0,.04))' };
@@ -914,7 +914,7 @@ const Settings = ({ activeBranch = 'both' }) => {
                     const fxLine = (_finRow.lines || []).find(l => l.k === f.k && l.fixed_cells);
                     const lock = salLock ? true : (fxLine ? fxLine.fixed_cells : false);
                     const sub = salLock
-                      ? <>🕐 משעות · {_finRow.payroll_employees} עובדים · {_finRow.payroll_hours} ש׳
+                      ? <>{_finRow.salaries_source === 'payslip' ? '🧾 מתלושים' : '🕐 משעות'} · {_finRow.payroll_employees} עובדים · {_finRow.payroll_hours} ש׳
                           {_finRow.salaries_manual > 0 && _finRow.salaries_manual !== _finRow.salaries_calculated
                             ? ` · ידני היה ₪${Math.round(_finRow.salaries_manual).toLocaleString('he-IL')}` : ''}</>
                       : fxLine ? <>📌 קבוע: {fxLine.fixed_items.join(' · ')}</> : null;
@@ -1022,7 +1022,7 @@ const Settings = ({ activeBranch = 'both' }) => {
                       {emp.hourly_rate ? `₪${Number(emp.hourly_rate).toFixed(2)}` : <span className="muted">—</span>}
                     </td>
                     <td style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{Number(emp.pension_pct ?? 6.5)}%</td>
-                    <td style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{Number(emp.severance_pct ?? 8.33)}%</td>
+                    <td style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{Number(emp.severance_pct ?? 6)}%</td>
                     <td style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
                       {emp.include_fund ? `${Number(emp.fund_pct ?? 7.5)}%` : <span className="muted">לא</span>}
                     </td>

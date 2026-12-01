@@ -473,6 +473,7 @@ async function loadAllData() {
   let FIXED_EXPENSES = []; // הוצאות קבועות (settings['fixed_expenses'], נערך בהגדרות ← כספים)
   let PAYMENT_MODEL = null; // מודל תשלום לספקים לתזרים (settings['payment_model'], אופציונלי)
   let DELIVERY_COGS = {};   // עלות סחורה שנשלחה בוולט/תן-ביס לחודש (settings['delivery_cogs'], delivery_cogs.py)
+  let PAYROLL_ACTUAL = {};  // עלות-מעסיק בפועל מתלושים לחודש (settings['payroll_actual'].months) — גוברת על המודל
   const SETTINGS = { profitTarget: 25, defaultMin: 3, categoryMin: {}, showInclVat: true };
   const setRows = (setR && setR.data) ? setR.data : [];
   if (setRows.length) {
@@ -530,6 +531,11 @@ async function loadAllData() {
         let dv = r.value;
         try { if (typeof dv === 'string') dv = JSON.parse(dv); } catch { dv = null; }
         if (dv && dv.months && typeof dv.months === 'object') DELIVERY_COGS = dv.months;
+      }
+      else if (r.key === 'payroll_actual') {
+        let av = r.value;
+        try { if (typeof av === 'string') av = JSON.parse(av); } catch { av = null; }
+        if (av && av.months && typeof av.months === 'object') PAYROLL_ACTUAL = av.months;
       }
       else if (r.key === 'payment_model') {
         let pv = r.value;
@@ -604,23 +610,24 @@ async function loadAllData() {
     Object.keys(EMPLOYEE_HOURS).forEach((key) => {
       if (!key.startsWith(emp.id + '__')) return;
       const h = EMPLOYEE_HOURS[key];
-      const reg = n(h.regular_hours), e125 = n(h.extra_hours_125), e150 = n(h.extra_hours_150);
-      const travel = n(h.travel), bonus = n(h.bonus);
-      if (reg + e125 + e150 + travel + bonus === 0) return;
-      const r = n(emp.hourly_rate);
-      const gross = reg * r + e125 * r * 1.25 + e150 * r * 1.5 + bonus;  // בונוס נושא הפרשות
-      const pension   = gross * n(emp.pension_pct) / 100;
-      const severance = gross * n(emp.severance_pct) / 100;
-      const fund      = emp.include_fund ? gross * n(emp.fund_pct) / 100 : 0;
-      const LO = 7522, HI = 46620;   // ב"ל מעסיק מדורג (זהה ל-calcBituachLeumi)
-      const bituach = gross <= LO ? gross * 0.0355
-        : gross <= HI ? LO * 0.0355 + (gross - LO) * 0.076 : LO * 0.0355 + (HI - LO) * 0.076;
+      const hrs = n(h.regular_hours) + n(h.extra_hours_125) + n(h.extra_hours_150);
+      if (hrs + n(h.travel) + n(h.bonus) === 0) return;
+      const p = window.calcPayroll(emp, h);   // מכויל מול תלושים (ראה calcPayroll)
       const pm = _payByMonth[h.month] || (_payByMonth[h.month] = { total: 0, gross: 0, hours: 0, emps: 0 });
-      pm.total += gross + travel + pension + severance + fund + bituach;  // נסיעות בלי הפרשות
-      pm.gross += gross;
-      pm.hours += reg + e125 + e150;
+      pm.total += p.total;
+      pm.gross += p.gross + p.travel;
+      pm.hours += hrs;
       pm.emps++;
     });
+  });
+  // עלות-מעסיק בפועל מתלושים (settings['payroll_actual'].months[YYYY-MM] = {total, gross, employees}) — גוברת על המודל
+  Object.keys(PAYROLL_ACTUAL).forEach((mk) => {
+    const a = PAYROLL_ACTUAL[mk];
+    if (!a || !(n(a.total) > 0)) return;
+    const pm = _payByMonth[mk] || (_payByMonth[mk] = { total: 0, gross: 0, hours: 0, emps: 0 });
+    pm.model = pm.total;
+    pm.total = n(a.total); pm.gross = n(a.gross) || pm.gross; pm.emps = n(a.employees) || pm.emps;
+    pm.actual = true;
   });
   // ─── הוצאות קבועות (settings['fixed_expenses']) — חלות על כל חודש בטווח from..to (ריק = כל החודשים).
   // פריט = {id, label, cat, amount, incl_vat, branch: mikado|kohav|shared|half, from, to, replaces[]}.
@@ -714,7 +721,8 @@ async function loadAllData() {
     fm.salaries_gross = Math.round(pay.gross);
     fm.payroll_hours = Math.round(pay.hours);
     fm.payroll_employees = pay.emps;
-    fm.salaries_source = 'hours';
+    fm.salaries_source = pay.actual ? 'payslip' : 'hours';
+    if (pay.actual) fm.salaries_model = Math.round(pay.model || 0);
     FINANCE.byMonth[raw.month] = fm;
   });
   FINANCE.current = FINANCE.byMonth[curMonth] || mkFin({ month: curMonth });
@@ -922,32 +930,41 @@ async function loadAllData() {
 
 window.loadAllData = loadAllData;
 
-// ─── חישובי שכר — ביטוח לאומי מעסיק לפי מדרגות 2026 ───
-// מדרגות: 3.55% עד ₪7,522 · 7.60% מ-₪7,522 עד ₪46,620 (תקרה לחודש)
+// ─── חישובי שכר — מכויל מול תלושי 10/2026 (מיכפל, 6 עובדים, 01/12/2026) ───
+// ב"ל מעסיק 2026: 4.51% עד ₪7,703 · 7.6% עד התקרה. בסיס = כל התשלומים (כולל נסיעות ובונוס).
+//   (אימות: ₪12,805 → 734.99 · ₪6,039 → 272.26 — זהה לתלוש)
 window.calcBituachLeumi = function (gross) {
-  const LO = 7522, HI = 46620;
+  const LO = 7703, HI = 50695;
   if (gross <= 0) return 0;
-  if (gross <= LO) return gross * 0.0355;
-  if (gross <= HI) return LO * 0.0355 + (gross - LO) * 0.076;
-  return LO * 0.0355 + (HI - LO) * 0.076;
+  if (gross <= LO) return gross * 0.0451;
+  if (gross <= HI) return LO * 0.0451 + (gross - LO) * 0.076;
+  return LO * 0.0451 + (HI - LO) * 0.076;
 };
 
-// חישוב שכר מלא לעובד יחיד — ברוטו + הפרשות מעסיק
+// חישוב שכר מלא לעובד יחיד — ברוטו + הפרשות מעסיק. מקור יחיד גם ל-FINANCE (data-live) וגם למסך השכר.
+// • פנסיה (pension_pct=6.5) + פיצויים (severance_pct=6) + קרן השתלמות — על "שכר מבוטח" = שעות × תעריף
+//   (בתלוש: בלי פרמיית נוספות, בלי נסיעות, בלי בונוס. 8,800 = 176ש' × 50).
+// • נסיעות: אם לא הוזנו — אומדן ₪12 ליום עבודה (~6 שעות ליום), עד ₪315 (כמו בתלושים).
+const PAY_TRAVEL_DAY = 12, PAY_TRAVEL_MAX = 315, PAY_HOURS_PER_DAY = 6;
 window.calcPayroll = function (emp, hours) {
   const r = Number(emp.hourly_rate) || 0;
   const reg  = Number(hours.regular_hours)    || 0;
   const e125 = Number(hours.extra_hours_125)  || 0;
   const e150 = Number(hours.extra_hours_150)  || 0;
-  const bonus  = Number(hours.bonus)  || 0;   // בונוס = שכר לכל דבר — נושא הפרשות
-  const travel = Number(hours.travel) || 0;   // נסיעות = החזר הוצאות — בלי הפרשות
+  const bonus  = Number(hours.bonus)  || 0;
+  const allH = reg + e125 + e150;
+  const travelIn = Number(hours.travel) || 0;
+  const travelEst = !travelIn && allH > 0;
+  const travel = travelIn || (allH > 0 ? Math.min(PAY_TRAVEL_MAX, Math.round(allH / PAY_HOURS_PER_DAY) * PAY_TRAVEL_DAY) : 0);
+  const insured = allH * r;                                   // שכר מבוטח לפנסיה
   const hoursGross = reg * r + e125 * r * 1.25 + e150 * r * 1.5;
   const gross = hoursGross + bonus;
-  const pension   = gross * (Number(emp.pension_pct)   || 0) / 100;
-  const severance = gross * (Number(emp.severance_pct) || 0) / 100;
-  const fund      = emp.include_fund ? gross * (Number(emp.fund_pct) || 0) / 100 : 0;
-  const bituach   = window.calcBituachLeumi(gross);
+  const pension   = insured * (Number(emp.pension_pct)   || 0) / 100;
+  const severance = insured * (Number(emp.severance_pct) || 0) / 100;
+  const fund      = emp.include_fund ? insured * (Number(emp.fund_pct) || 0) / 100 : 0;
+  const bituach   = window.calcBituachLeumi(gross + travel);
   const additions = pension + severance + fund + bituach;
-  return { gross, hoursGross, bonus, travel, pension, severance, fund, bituach, additions,
+  return { gross, hoursGross, bonus, travel, travelEst, pension, severance, fund, bituach, additions,
            total: gross + travel + additions };
 };
 

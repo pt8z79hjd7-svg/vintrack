@@ -1403,7 +1403,9 @@ const Monthly = ({ activeBranch = 'both' }) => {
         const ext = Number(finRow.extContribution) || 0;   // אחרי עלות סחורה ועמלת וולט/תן-ביס
         const salaries = Number(finRow.salaries) || 0;   // משעות העובדים (data-live), אחרת ידני
         const otherExp = (Number(finRow.expenseNet) || 0) - salaries;
-        const salLabel = finRow.salaries_source === 'hours'
+        const salLabel = finRow.salaries_source === 'payslip'
+          ? `− עלות שכר (מתלושים בפועל · ${finRow.payroll_employees} עובדים)`
+          : finRow.salaries_source === 'hours'
           ? `− עלות שכר (משעות · ${finRow.payroll_employees} עובדים · ${finRow.payroll_hours} ש׳)`
           : '− עלות שכר (הזנה ידנית)';
         const gross = cur.profit || 0;
