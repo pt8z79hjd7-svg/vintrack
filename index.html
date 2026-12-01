@@ -19,6 +19,8 @@
   <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- גרסת האפליקציה — חייבת להיות זהה ל-version.json. בכל דחיפה: להעלות את שניהם (boot.jsx מרענן מכשירים עם גרסה ישנה) -->
+  <script>window.APP_VERSION = '20261201b';</script>
   <script src="supabase-config.js?v=20260613c"></script>
 </head>
 <body>
@@ -50,6 +52,6 @@
   <script type="text/babel" src="screens/modals.jsx?v=20261129m"></script>
   <script type="text/babel" src="app.jsx?v=20261129m"></script>
   <script type="text/babel" src="auth.jsx?v=20261129m"></script>
-  <script type="text/babel" src="boot.jsx?v=20261129m"></script>
+  <script type="text/babel" src="boot.jsx?v=20261201b"></script>
 </body>
 </html>

@@ -11,7 +11,37 @@ async function waitFor(name, ms = 20000) {
   return window[name];
 }
 
+// ─── גרסה חדשה? GitHub Pages שומר index.html בקאש עד 10 דק' (ואפליקציית מסך-הבית יותר).
+// בודקים version.json בלי קאש; אם שונה מ-APP_VERSION — מרעננים את index.html בקאש וטוענים מחדש.
+// פעם אחת לכל גרסה (sessionStorage) כדי שלא ייווצר לולאת רענון.
+async function checkNewVersion() {
+  try {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(to);
+    if (!r.ok) return false;
+    const remote = (await r.json()).v;
+    if (!remote || remote === window.APP_VERSION) return false;
+    const flag = 'vt-upd-' + remote;
+    if (sessionStorage.getItem(flag)) return false;
+    sessionStorage.setItem(flag, '1');
+    await fetch('index.html', { cache: 'reload' }).catch(() => {});
+    await fetch('./', { cache: 'reload' }).catch(() => {});
+    location.reload();
+    return true;
+  } catch (e) { return false; }
+}
+// חזרה לאפליקציה שהייתה פתוחה ברקע (טלפון) — בדיקה שוב, רק אם לא מקלידים כרגע
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const a = document.activeElement;
+  if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+  checkNewVersion();
+});
+
 async function start() {
+  if (await checkNewVersion()) return;
   const root = ReactDOM.createRoot(document.getElementById('root'));
   try {
     await waitFor('sb');
