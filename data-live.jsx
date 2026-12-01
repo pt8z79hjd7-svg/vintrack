@@ -786,14 +786,17 @@ async function loadAllData() {
   // העלות שלה לא ברווח הגולמי → מורידים deliveryCogs (delivery_cogs.py) + עמלה (17% מהברוטו, + מע"מ על העמלה).
   // עמלה לפי ערוץ (ללא מע"מ, מהברוטו): וולט 17% (בעלים); תן ביס ~12% — דוחות ספט'-אוק' 2026: 1,329.66 כולל מע"מ
   // על 9,418 ברוטו (משלוחים ~26%, תשלום-במסעדה ~9%). דריסה: payment_model.delivery_commission = {wolt, tenbis}.
-  const _COMM = Object.assign({ wolt: 0.17, tenbis: 0.12 }, (PAYMENT_MODEL || {}).delivery_commission || {});
+  // וולט 20% מהברוטו — מאזן בוחן ינו'-ספט' 2026: עמלות 40,177 על 203,969 כולל מע"מ (19.7%, כולל פרסום)
+  const _COMM = Object.assign({ wolt: 0.20, tenbis: 0.12 }, (PAYMENT_MODEL || {}).delivery_commission || {});
   // עד יוני 2026 הזמנות וולט/תן-ביס לא נרשמו בקופה כלל (לא תעודות משלוח, לא מכירה) → אין עלות מתעודות.
   // בחודש כזה (פחות מ-5 תעודות לערוץ, אבל הוזנה הכנסה) — עלות משוערת = ברוטו × יחס עלות/ברוטו של יוני–נוב' 2026
   // (וולט: עלות ₪46,730 ÷ ברוטו ₪107,916 = 0.43). דריסה: payment_model.delivery_cost_ratio = {wolt, tenbis}.
   // מכירות חיצוניות (ניו בר B2B, אירועים/חתונות) — הסחורה יוצאת בתעודת משלוח / קבלה 100% הנחה (delivery_cogs 'external').
   // אוק' 2026: ניו בר ₪35,000 ברוטו מול עלות ₪24,510 (0.83 מהנטו). כשהעלות שנמצאה < 30% מההכנסה נטו —
   // הסחורה כנראה לא נרשמה → משוער 0.75 מההכנסה נטו.
-  const _COST_RATIO = Object.assign({ wolt: 0.43, tenbis: 0.43, external: 0.75 }, (PAYMENT_MODEL || {}).delivery_cost_ratio || {});
+  // וולט 0.52: עלות÷מחיר-וולט לפי השוואה מוצר-מוצר (125 מוצרים, 01/12/2026: מחיר וולט ≈ 1.105× מדף). תעודות המשלוח
+  // מכסות רק ~68% ממכירות וולט (חלק מההזמנות לא מורדות מהמלאי) → העלות = המקסימום בין התעודות לבין 52% מהברוטו.
+  const _COST_RATIO = Object.assign({ wolt: 0.52, tenbis: 0.43, external: 0.75 }, (PAYMENT_MODEL || {}).delivery_cost_ratio || {});
   function _chCogs(fin, dc, ch) {
     const key = ch === 'external' ? 'external' : ch;
     const rec = dc[key];
@@ -804,6 +807,7 @@ async function loadAllData() {
       if (gross > 0 && found < net * 0.3) return { cost: Math.max(found, net * n(_COST_RATIO.external)), est: true };
       return { cost: found, est: false };
     }
+    if (ch === 'wolt' && gross > 0) { const fl = gross * n(_COST_RATIO.wolt); return { cost: Math.max(found, fl), est: found < fl }; }
     if (rec && n(rec.docs) >= 5) return { cost: found, est: false };
     if (gross > 0) return { cost: Math.max(found, gross * n(_COST_RATIO[ch])), est: true };
     return { cost: found, est: false };
