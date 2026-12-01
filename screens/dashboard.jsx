@@ -478,15 +478,15 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
         const revExcl = F.revenue || monthRaw.total || 0;
         const purchExcl = F.purchases || 0;
         const revV = Math.round(revExcl * VM);
-        const purchV = Math.round(purchExcl * VM);
+        const purchV = Math.round(F.purchPaid || 0);   // תשלומים לספקים החודש (מודל תשלום, לא חודש-קנייה)
         const inc = F.totalIncome || 0;
         const salCalc = F.salaries_calculated || 0;
         const exp = F.totalExpense || 0;
         const otherExp = exp - salCalc;
-        const vatPay = Math.round(F.vatPayable || 0);
+        const vatPay = Math.round(F.vatPaid || 0);      // מע"מ דו-חודשי שמשולם ב-15 לחודש זה
         const cashNet = revV + inc - purchV - exp - vatPay;
         const cashMargin = revV > 0 ? (cashNet / revV) * 100 : 0;
-        const hasPurch = purchExcl > 0;
+        const hasPurch = purchV > 0 || purchExcl > 0;
         const hasExp = exp > 0;
         const cashOK = cashNet >= 0;
         const lineS = { display: 'flex', justifyContent: 'space-between', padding: '5px 0', fontSize: 13 };
@@ -498,7 +498,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
               <div>
                 <div className="muted" style={{ fontSize: 11 }}>תזרים מזומנים · {monthRaw.m || ''} · כולל מע״מ</div>
                 <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>
-                  מכירות + חוץ-קופה − רכש − הוצאות − מע״מ לתשלום (כולל מע״מ)
+                  מכירות + חוץ-קופה − תשלומים לספקים − הוצאות − מע״מ ששולם (כולל מע״מ, עד היום)
                 </div>
               </div>
               <button className="btn btn-sm btn-ghost" onClick={() => onNav('monthly')}>סיכום חודשי →</button>
@@ -516,7 +516,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
               )}
               <div style={sepS} />
               <div style={lineS}>
-                <span style={{ color: 'var(--danger)' }}>− רכש סחורה (כולל מע״מ)</span>
+                <span style={{ color: 'var(--danger)' }}>− תשלומים לספקים (אספיריט שבועי, ישירים חודשי)</span>
                 <span style={{ fontWeight: 600, color: 'var(--danger)', fontVariantNumeric: 'tabular-nums' }}>
                   {hasPurch ? fmtCurrency(purchV) : <span className="muted">—</span>}
                 </span>
@@ -535,7 +535,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
               )}
               {vatPay !== 0 && (
                 <div style={lineS}>
-                  <span style={{ color: vatPay > 0 ? 'var(--danger)' : 'var(--ok)' }}>{vatPay > 0 ? '− מע״מ לתשלום (על פעילות החודש)' : '+ החזר מע״מ'}</span>
+                  <span style={{ color: vatPay > 0 ? 'var(--danger)' : 'var(--ok)' }}>{vatPay > 0 ? '− מע״מ דו-חודשי (משולם ב-15)' : '+ החזר מע״מ'}</span>
                   <span style={{ fontWeight: 600, color: vatPay > 0 ? 'var(--danger)' : 'var(--ok)', fontVariantNumeric: 'tabular-nums' }}>{fmtCurrency(Math.abs(vatPay))}</span>
                 </div>
               )}

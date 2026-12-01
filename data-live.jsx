@@ -469,6 +469,7 @@ async function loadAllData() {
   let CLUB_LIVE = null;    // חברי מועדון (settings['club_live'], נכתב ע"י club_members.py)
   let BONUS_LIVE = null;   // בונוס צוות לפי סכום-קבלה (settings['bonus_live'], נכתב ע"י הצינור)
   let FIXED_EXPENSES = []; // הוצאות קבועות (settings['fixed_expenses'], נערך בהגדרות ← כספים)
+  let PAYMENT_MODEL = null; // מודל תשלום לספקים לתזרים (settings['payment_model'], אופציונלי)
   const SETTINGS = { profitTarget: 25, defaultMin: 3, categoryMin: {}, showInclVat: true };
   const setRows = (setR && setR.data) ? setR.data : [];
   if (setRows.length) {
@@ -513,6 +514,11 @@ async function loadAllData() {
         let fv = r.value;
         try { if (typeof fv === 'string') fv = JSON.parse(fv); } catch { fv = null; }
         if (fv && Array.isArray(fv.items)) FIXED_EXPENSES = fv.items;
+      }
+      else if (r.key === 'payment_model') {
+        let pv = r.value;
+        try { if (typeof pv === 'string') pv = JSON.parse(pv); } catch { pv = null; }
+        if (pv && typeof pv === 'object') PAYMENT_MODEL = pv;
       }
       else if (r.key === 'category_min') {
         let v = r.value;
@@ -762,6 +768,54 @@ async function loadAllData() {
     });
     VAT_PERIODS.sort((a, b) => a.key.localeCompare(b.key));
   }
+
+  // ─── תזרים לפי מועד תשלום בפועל (לא לפי חודש הקנייה) ───
+  // ספקים בחשבונית המרכזת של אספיריט (96% מהרכש) משולמים שבועית — פיגור ~10 ימים (כרטסת 140,
+  // יוני-נוב' 2026: FIFO משוקלל 9.5 ימים). ספקים ישירים — בערך פעם בחודש (~30 ימים).
+  // רכש החודש מפוזר אחיד על פני החודש ונדחה ב-lag ימים → חלק בחודש הזה, חלק בבא.
+  // מע"מ — משולם ב-15 שאחרי סוף התקופה הדו-חודשית (VAT_PERIODS.due).
+  // אפשר לדרוס מ-settings['payment_model'] = {central_lag, direct_lag, central_terms[]}.
+  const PAY = Object.assign({
+    central_lag: 10, direct_lag: 30,
+    central_terms: ['אספיריט', 'טמפו', 'קסטל', 'אקרמן', 'קוקה', 'החברה המרכזית', 'פלטר', 'הכרם', 'רמת הגולן',
+                    'צור', 'יורוסטנדרט', 'בינימינה', 'בנימינה', 'כרמל', 'פלם', 'הר אודם', 'ויתקין', 'ישרקו', 'היכל היין'],
+  }, PAYMENT_MODEL || {});
+  const _isCentral = (name) => PAY.central_terms.some((t) => t && String(name || '').includes(t));
+  const _centralShare = (mk) => {
+    let c = 0, t = 0;
+    (SUPPLIER_PURCHASES.byMonth[mk] || []).forEach((r) => { t += r.amount_incl; if (_isCentral(r.supplier)) c += r.amount_incl; });
+    return t > 0 ? c / t : 0.96;
+  };
+  const _addMonth = (mk, k) => {
+    let [y, mo] = mk.split('-').map(Number); mo += k;
+    while (mo > 12) { mo -= 12; y++; }
+    return `${y}-${String(mo).padStart(2, '0')}`;
+  };
+  const _paidBy = {};
+  const _spread = (mk, amt, lag) => {
+    const q = Math.floor(lag / 30), r = lag % 30;
+    const a = _addMonth(mk, q), b = _addMonth(mk, q + 1);
+    _paidBy[a] = (_paidBy[a] || 0) + amt * (30 - r) / 30;
+    if (r) _paidBy[b] = (_paidBy[b] || 0) + amt * r / 30;
+  };
+  MONTHLY.forEach((m) => {
+    const tot = (m.purchases || 0) * _VM, sh = _centralShare(m.month);
+    _spread(m.month, tot * sh, n(PAY.central_lag));
+    _spread(m.month, tot * (1 - sh), n(PAY.direct_lag));
+  });
+  const _vatDueBy = {};
+  VAT_PERIODS.forEach((p) => { const dm = p.due.slice(0, 7); _vatDueBy[dm] = (_vatDueBy[dm] || 0) + p.vatPayable; });
+  const _firstM = MONTHLY.length ? MONTHLY[0].month : '';
+  MONTHLY.forEach((m) => {
+    const fm = FINANCE.byMonth[m.month];
+    if (!fm) return;
+    fm.purchPaid = _paidBy[m.month] || 0;       // תשלומים לספקים החודש (כולל מע"מ)
+    fm.vatPaid = _vatDueBy[m.month] || 0;       // מע"מ ששולם/ישולם ב-15 לחודש זה
+    fm.cashPartial = m.month === _firstM;       // חודש ראשון — חסרים תשלומים על רכש/מע"מ מלפני הנתונים
+    fm.cashNet = fm.revenue * _VM + fm.totalIncome - fm.purchPaid - fm.totalExpense - fm.vatPaid;
+    fm.plProfit = fm.cashNet;
+    m.plProfit = fm.cashNet;
+  });
 
   // ─── מיזוג ייבוא מקביל: ברקודים מאוחדים מסוכמים תחת המוצר הראשי ───
   const _barcodeAlias = {};

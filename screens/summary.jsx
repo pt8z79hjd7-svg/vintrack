@@ -1128,8 +1128,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
               const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
               const exp = (finRow.totalExpense || 0);
               const salesIncl = Math.round(money.incl(m.total));
-              const purchIncl = Math.round(money.incl(m.purchases));
-              const vat = Math.round(Number(finRow.vatPayable) || 0);   // מע"מ לתשלום על פעילות החודש
+              const purchIncl = Math.round(Number(finRow.purchPaid) || 0);   // תשלומים לספקים החודש (מודל תשלום)
+              const vat = Math.round(Number(finRow.vatPaid) || 0);          // מע"מ ששולם ב-15 לחודש זה
               const cashNet = salesIncl + ext - purchIncl - exp - vat;
               const cell = (label, val, color) => (
                 <div className="mcard-meta-item">
@@ -1148,9 +1148,9 @@ const Monthly = ({ activeBranch = 'both' }) => {
                   <div className="mcard-meta">
                     {cell('מכירות', `₪${salesIncl.toLocaleString('he-IL')}`)}
                     {cell('חוץ-קופה', ext > 0 ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—')}
-                    {cell('רכש סחורה', purchIncl > 0 ? `₪${purchIncl.toLocaleString('he-IL')}` : '—', 'var(--danger)')}
+                    {cell('תשלום לספקים', purchIncl > 0 ? `₪${purchIncl.toLocaleString('he-IL')}` : '—', 'var(--danger)')}
                     {cell('הוצאות', exp > 0 ? `₪${Math.round(exp).toLocaleString('he-IL')}` : '—', 'var(--danger)')}
-                    {cell(vat >= 0 ? 'מע״מ לתשלום' : 'החזר מע״מ', vat ? `₪${Math.abs(vat).toLocaleString('he-IL')}` : '—', vat > 0 ? 'var(--danger)' : 'var(--ok)')}
+                    {cell(vat >= 0 ? 'מע״מ ששולם' : 'החזר מע״מ', vat ? `₪${Math.abs(vat).toLocaleString('he-IL')}` : '—', vat > 0 ? 'var(--danger)' : 'var(--ok)')}
                   </div>
                 </div>
               );
@@ -1164,9 +1164,9 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 <th>חודש</th>
                 <th style={{ textAlign: 'end' }}>מכירות</th>
                 <th style={{ textAlign: 'end' }}>חוץ-קופה</th>
-                <th style={{ textAlign: 'end' }}>רכש סחורה</th>
+                <th style={{ textAlign: 'end' }} title="אספיריט (חשבונית מרכזת, ~96% מהרכש) ≈ 10 ימים אחרי הקנייה · ספקים ישירים ≈ חודש">תשלום לספקים</th>
                 <th style={{ textAlign: 'end' }}>הוצאות</th>
-                <th style={{ textAlign: 'end' }} title="מע״מ עסקאות − מע״מ תשומות על פעילות החודש (משולם דו-חודשי, עד ה-15 שאחרי התקופה)">מע״מ לתשלום</th>
+                <th style={{ textAlign: 'end' }} title="מע״מ דו-חודשי ששולם ב-15 לחודש זה (על התקופה הקודמת)">מע״מ ששולם</th>
                 <th style={{ textAlign: 'end' }}>תזרים נטו</th>
                 <th style={{ textAlign: 'end' }}>% מהמכירות</th>
               </tr>
@@ -1177,8 +1177,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
                 const exp = (finRow.totalExpense || 0);
                 const salesIncl = Math.round(money.incl(m.total));          // מזומן שנכנס = כולל מע״מ
-                const purchIncl = Math.round(money.incl(m.purchases)); // כל הרכש ששולם = כולל מע״מ
-                const vat = Math.round(Number(finRow.vatPayable) || 0);   // מע"מ לתשלום על פעילות החודש
+                const purchIncl = Math.round(Number(finRow.purchPaid) || 0);   // תשלומים לספקים החודש (מודל תשלום)
+                const vat = Math.round(Number(finRow.vatPaid) || 0);          // מע"מ ששולם ב-15 לחודש זה
                 const cashNet = salesIncl + ext - purchIncl - exp - vat;
                 const pct = salesIncl > 0 ? (cashNet / salesIncl) * 100 : 0;
                 const cashOK = cashNet >= 0;
@@ -1190,7 +1190,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     <td style={{ ...numS, color: ext > 0 ? 'var(--accent-strong)' : 'var(--ink-3)' }}>
                       {ext > 0 ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—'}
                     </td>
-                    <td style={{ ...numS, color: purchIncl > 0 ? 'var(--danger)' : 'var(--ink-3)' }}>
+                    <td style={{ ...numS, color: purchIncl > 0 ? 'var(--danger)' : 'var(--ink-3)' }}
+                        title={`נקנה החודש ₪${Math.round(money.incl(m.purchases)).toLocaleString('he-IL')} (כולל מע״מ)`}>
                       {purchIncl > 0 ? `₪${purchIncl.toLocaleString('he-IL')}` : '—'}
                     </td>
                     <td style={{ ...numS, color: exp > 0 ? 'var(--danger)' : 'var(--ink-3)' }}>
@@ -1215,8 +1216,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
         )}
         <div className="muted" style={{ fontSize: 11, padding: 14, lineHeight: 1.5 }}>
           💡 <b>גישת מזומן (Cash Flow):</b> כסף שנכנס פחות כסף שיצא — כולל <b>כל הרכש</b> שבוצע החודש (גם מה שעדיין לא נמכר), כולל מע״מ.
-          <br /><b>מע״מ לתשלום</b> = מע״מ על המכירות וחוץ-קופה − מע״מ על הרכש וההוצאות (שכר/ארנונה ללא מע״מ). זה כסף של רשות המסים — משולם דו-חודשי, עד ה-15 בחודש שאחרי התקופה. בלעדיו התזרים מנופח.
-          <br />שים לב: רכש כבד בחודש אחד נמכר לאורך כמה חודשים — תזרים שלילי בחודש רכש גדול הוא תקין. העמודות לפי חודש הפעילות; תאריך תשלום בפועל לפי תנאי הספק (ראה כרטיס "רכש וחבות לפי ספק").
+          <br /><b>תשלום לספקים</b> = לפי מועד תשלום, לא לפי חודש הקנייה: ספקי החשבונית המרכזת של אספיריט (~96% מהרכש — טמפו, קסטל, אקרמן, קוקה קולה, פלטר, הכרם…) משולמים שבועית, ~10 ימים אחרי הקנייה (נבדק מול כרטסת אספיריט יוני–נוב'); ספקים ישירים ~חודש. ריחוף מעל העמודה מציג כמה נקנה החודש.
+          <br /><b>מע״מ ששולם</b> = התשלום הדו-חודשי ב-15 לחודש (עסקאות − תשומות של התקופה הקודמת). החודש הנוכחי = עד היום (המכירות חלקיות, התשלומים על רכש החודש הקודם כבר יוצאים).
         </div>
       </Card>
 
