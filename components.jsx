@@ -417,6 +417,34 @@ function EmptyState({ icon, text, action, onAction, children }) {
 }
 window.EmptyState = EmptyState;
 
+// ─── ChartFold — גרף שמוצג רק בלחיצה. הבחירה נשמרת פר-גרף במכשיר (localStorage) ───
+// summary: תוכן שמוצג כשהגרף סגור (מספרים במקום גרף) — אופציונלי.
+// useFold(id) + <FoldBtn> — לגרף שיושב בתוך פריסה קיימת (עוגה ליד ליגנדה).
+function useFold(id) {
+  const key = 'chartfold:' + id;
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } });
+  const toggle = () => {
+    setOpen((o) => { const n = !o; try { localStorage.setItem(key, n ? '1' : '0'); } catch (e) {} return n; });
+  };
+  return [open, toggle];
+}
+const FoldBtn = ({ open, onClick, label = 'הצג גרף' }) => (
+  <button type="button" className="chart-fold-btn" onClick={onClick} aria-expanded={open}>
+    📊 {open ? 'הסתר גרף' : label} <span style={{ fontSize: 9 }}>{open ? '▲' : '▼'}</span>
+  </button>
+);
+function ChartFold({ id, label, summary, children }) {
+  const [open, toggle] = useFold(id);
+  return (
+    <div className={`chart-fold ${open ? 'open' : ''}`}>
+      {!open && summary}
+      <FoldBtn open={open} onClick={toggle} label={label} />
+      {open && children}
+    </div>
+  );
+}
+Object.assign(window, { ChartFold, useFold, FoldBtn });
+
 // ─── MobileCardList — תחליף כרטיסים לטבלה במובייל ───
 // items: מערך · renderCard(item,i) → תוכן הכרטיס · onTap(item) אופציונלי ·
 // keyOf(item,i) אופציונלי · empty: טקסט כשהרשימה ריקה.

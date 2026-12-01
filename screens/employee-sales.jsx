@@ -87,7 +87,7 @@ const BonusTab = () => {
       <Card>
         <div style={{ padding: 14 }}>
           <div style={{ fontWeight: 600, marginBottom: 8 }}>לפי סניף</div>
-          <table className="table" style={{ width: '100%' }}>
+          <table className="tbl">
             <thead><tr><th>סניף</th><th style={te}>קבלות</th><th style={te}>מזכות</th><th style={te}>קופה</th></tr></thead>
             <tbody>
               <tr><td>מיקדו</td><td style={te}>{mik.rec || 0}</td><td style={te}>{mik.paid || 0}</td><td style={te}>{fmt(mik.pool)}</td></tr>
@@ -110,7 +110,7 @@ const BonusTab = () => {
               <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
                 {isCur ? 'חישוב על הקופה שנצברה עד כה, לפי שעות שנרשמו עד כה.' : 'חישוב על הקופה הסופית.'} סה"כ {Math.round(totalHrs)} שעות.
               </div>
-              <table className="table" style={{ width: '100%' }}>
+              <table className="tbl">
                 <thead><tr><th>עובד</th><th style={te}>שעות</th><th style={te}>חלק</th><th style={te}>בונוס</th></tr></thead>
                 <tbody>
                   {split.map((r) => (
@@ -131,7 +131,7 @@ const BonusTab = () => {
       <Card>
         <div style={{ padding: 14 }}>
           <div style={{ fontWeight: 600, marginBottom: 8 }}>מדרגות (סכום קבלה כולל מע"מ)</div>
-          <table className="table" style={{ width: '100%' }}>
+          <table className="tbl">
             <thead><tr><th>מ-₪</th><th style={te}>בונוס לקבלה</th><th style={te}>קבלות</th><th style={te}>סה"כ</th></tr></thead>
             <tbody>
               {tiers.map((t) => (

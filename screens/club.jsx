@@ -82,7 +82,7 @@ const Club = ({ activeBranch = 'both' }) => {
           <div style={{ padding: 14 }}>
             <div style={{ fontWeight: 600, marginBottom: 8 }}>חודשי</div>
             <div style={{ overflowX: 'auto' }}>
-              <table className="table" style={{ width: '100%' }}>
+              <table className="tbl">
                 <thead>
                   <tr>
                     <th>חודש</th><th style={te}>חברים</th><th style={te}>חדשים</th><th style={te}>קבלות חבר</th>
@@ -128,7 +128,7 @@ const Club = ({ activeBranch = 'both' }) => {
             <div style={{ padding: 14 }}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>שיוך לחבר לפי עובד — {mLabel(C.current)}</div>
               <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>כמה מהקבלות של כל עובד נרשמו על שם חבר מועדון.</div>
-              <table className="table" style={{ width: '100%' }}>
+              <table className="tbl">
                 <thead><tr><th>עובד</th><th style={te}>קבלות</th><th style={te}>לחבר</th><th style={te}>%</th></tr></thead>
                 <tbody>
                   {C.workers.map((w) => (
@@ -161,7 +161,7 @@ const Club = ({ activeBranch = 'both' }) => {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי שם"
                    style={{ width: '100%', maxWidth: 280, padding: '8px 10px', marginBottom: 8, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, font: 'inherit', background: 'transparent', color: 'inherit' }} />
             <div style={{ overflowX: 'auto' }}>
-              <table className="table" style={{ width: '100%' }}>
+              <table className="tbl">
                 <thead><tr><th>חבר</th><th style={te}>ביקורים</th><th style={te}>קניות</th><th style={te}>הנחה</th><th style={te}>אחרונה</th></tr></thead>
                 <tbody>
                   {list.map((r) => {

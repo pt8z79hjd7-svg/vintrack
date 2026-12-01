@@ -56,6 +56,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
   const revDelta = prev.total ? ((current.total - prev.total) / prev.total) * 100 : 0;
   const marginDelta = current.margin - prev.margin;
 
+  const [showSplitPie, toggleSplitPie] = useFold('dash-split-pie');
   const last6 = MONTHLY.slice(-6).map(m => ({
     label: m.m.split(' ')[0],
     mikado: m.mikado,
@@ -681,19 +682,31 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
             </div>
           }
         >
-          <div style={{ padding: 16 }}>
-            <GroupedBarChart
-              data={last6}
-              keys={['mikado', 'kohav']}
-              colors={[BRANCHES[0].color, BRANCHES[1].color]}
-              fmt={(v) => fmtCompact(Math.round(v * VAT))}
-            />
-          </div>
+          <ChartFold id="dash-monthly" summary={
+            <div className="fold-summary">
+              {last6.map(m => (
+                <div key={m.label}>
+                  <div className="fs-l">{m.label}</div>
+                  <div className="fs-v">{fmtCompact(Math.round((m.mikado + m.kohav) * VAT))}</div>
+                  <div className="fs-s">מ׳ {fmtCompact(Math.round(m.mikado * VAT))} · כ׳ {fmtCompact(Math.round(m.kohav * VAT))}</div>
+                </div>
+              ))}
+            </div>
+          }>
+            <div style={{ padding: 16 }}>
+              <GroupedBarChart
+                data={last6}
+                keys={['mikado', 'kohav']}
+                colors={[BRANCHES[0].color, BRANCHES[1].color]}
+                fmt={(v) => fmtCompact(Math.round(v * VAT))}
+              />
+            </div>
+          </ChartFold>
         </Card>
 
         <Card title="חלוקת מחזור · חודש זה" sub={fmtCurrency(revenueInclVat)}>
           <div style={{ padding: 22, display: 'flex', alignItems: 'center', gap: 18 }}>
-            <div style={{ position: 'relative' }}>
+            {showSplitPie && <div style={{ position: 'relative' }}>
               <PieSplit segments={[
                 { v: current.mikado, color: BRANCHES[0].color },
                 { v: current.kohav,  color: BRANCHES[1].color },
@@ -709,7 +722,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
                   <div style={{ fontSize: 10.5, color: 'var(--ink-3)', fontWeight: 500 }}>פיצול %</div>
                 </div>
               </div>
-            </div>
+            </div>}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1, fontSize: 12.5 }}>
               {[
                 ['מיקדו', current.mikado, BRANCHES[0].color],
@@ -723,12 +736,16 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
                     </div>
                     <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                       {fmtCurrency(Math.round(v * VAT))}
+                      <span className="muted" style={{ fontWeight: 500, marginInlineStart: 6 }}>
+                        {current.total ? ((v / current.total) * 100).toFixed(0) : 0}%
+                      </span>
                     </span>
                   </div>
                 </div>
               ))}
             </div>
           </div>
+          <FoldBtn open={showSplitPie} onClick={toggleSplitPie} label="הצג עוגה" />
         </Card>
       </div>
 
@@ -739,9 +756,20 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
           sub="6 חודשים אחרונים"
           action={<span className="badge accent">יעד: {TARGETS.margin}%</span>}
         >
-          <div style={{ padding: 16 }}>
-            <LineChart data={marginTrend} fmt={(v) => v.toFixed(1) + '%'} color="var(--ok)" />
-          </div>
+          <ChartFold id="dash-margin" summary={
+            <div className="fold-summary">
+              {marginTrend.map(m => (
+                <div key={m.label}>
+                  <div className="fs-l">{m.label}</div>
+                  <div className="fs-v" style={{ color: (m.v || 0) >= TARGETS.margin ? 'var(--ok)' : 'var(--warn)' }}>{Number(m.v || 0).toFixed(1)}%</div>
+                </div>
+              ))}
+            </div>
+          }>
+            <div style={{ padding: 16 }}>
+              <LineChart data={marginTrend} fmt={(v) => v.toFixed(1) + '%'} color="var(--ok)" />
+            </div>
+          </ChartFold>
         </Card>
 
         <Card title="פעילות אחרונה" sub="עדכוני מערכת">
@@ -783,6 +811,7 @@ const SUPPLIER_COLORS = {
 const InventoryValueSection = () => {
   // hidden set lets the user toggle suppliers off
   const [hidden, setHidden] = useState(new Set());
+  const [showInvPie, toggleInvPie] = useFold('dash-inv-pie');
   const toggle = (id) => {
     const next = new Set(hidden);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -832,7 +861,7 @@ const InventoryValueSection = () => {
         {/* Pie chart — current snapshot */}
         <Card title="חלוקה נוכחית · מאי 2026" sub={`${fmtCurrency(totalCurrent)} סה״כ`}>
           <div style={{ padding: 22, display: 'flex', alignItems: 'center', gap: 22 }}>
-            <div style={{ position: 'relative', flexShrink: 0 }}>
+            {showInvPie && <div style={{ position: 'relative', flexShrink: 0 }}>
               <PieSplit segments={pieSegments} size={170} />
               <div style={{
                 position: 'absolute', inset: 0, display: 'grid', placeItems: 'center',
@@ -847,7 +876,7 @@ const InventoryValueSection = () => {
                   </div>
                 </div>
               </div>
-            </div>
+            </div>}
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
               {SUPPLIERS.map(s => {
                 const v = current.values[s.id] || 0;
@@ -872,6 +901,7 @@ const InventoryValueSection = () => {
               })}
             </div>
           </div>
+          <FoldBtn open={showInvPie} onClick={toggleInvPie} label="הצג עוגה" />
         </Card>
 
         {/* Stacked area — value over months */}
@@ -891,14 +921,16 @@ const InventoryValueSection = () => {
             </div>
           }
         >
-          <div style={{ padding: 16 }}>
-            <StackedAreaChart
-              data={INVENTORY_VALUE_BY_MONTH}
-              series={series}
-              fmt={(v) => fmtCompact(Math.round(v))}
-              height={300}
-            />
-          </div>
+          <ChartFold id="dash-inv-area">
+            <div style={{ padding: 16 }}>
+              <StackedAreaChart
+                data={INVENTORY_VALUE_BY_MONTH}
+                series={series}
+                fmt={(v) => fmtCompact(Math.round(v))}
+                height={300}
+              />
+            </div>
+          </ChartFold>
           {/* Per-supplier monthly comparison table */}
           <div style={{ borderTop: '1px solid var(--line)', overflow: 'auto' }}>
             <table className="tbl supplier-history-tbl">
