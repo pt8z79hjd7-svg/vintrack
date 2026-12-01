@@ -1037,7 +1037,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
               return (
                 <div key={`plm-${m.m}`} className="mcard" style={m.current ? { borderColor: 'var(--accent)' } : undefined}>
                   <div className="mcard-head">
-                    <div className="mcard-title">{m.m} {m.current && <Badge tone="accent">נוכחי</Badge>}</div>
+                    <div className="mcard-title">{m.m} {m.current && <Badge tone="accent">נוכחי</Badge>} {finRow.salaries_source === 'estimate' && <span title='אין שעות לחודש זה — שכר = ממוצע חודשים עם שעות'><Badge tone="warn">שכר משוער</Badge></span>}</div>
                     <div style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: net >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                       ₪{Math.round(net).toLocaleString('he-IL')}
                     </div>
@@ -1083,7 +1083,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 const numS = { textAlign: 'end', fontVariantNumeric: 'tabular-nums' };
                 return (
                   <tr key={`pl-${m.m}`} style={m.current ? { background: 'var(--accent-soft)' } : {}}>
-                    <td style={{ fontWeight: 700 }}>{m.m}{m.current && <Badge tone="accent" style={{ marginInlineStart: 6 }}>נוכחי</Badge>}</td>
+                    <td style={{ fontWeight: 700 }}>{m.m}{m.current && <Badge tone="accent" style={{ marginInlineStart: 6 }}>נוכחי</Badge>} {finRow.salaries_source === 'estimate' && <span title='אין שעות לחודש זה — שכר = ממוצע חודשים עם שעות'><Badge tone="warn">שכר משוער</Badge></span>}</td>
                     <td style={{ ...numS, fontWeight: 700 }}>₪{rev.toLocaleString('he-IL')}</td>
                     <td style={{ ...numS, color: cogs > 0 ? 'var(--danger)' : 'var(--ink-3)' }}>
                       {cogs > 0 ? `₪${cogs.toLocaleString('he-IL')}` : '—'}
@@ -1144,7 +1144,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
               return (
                 <div key={`cfm-${m.m}`} className="mcard" style={m.current ? { borderColor: 'var(--accent)' } : undefined}>
                   <div className="mcard-head">
-                    <div className="mcard-title">{m.m} {m.current && <Badge tone="accent">נוכחי</Badge>}</div>
+                    <div className="mcard-title">{m.m} {m.current && <Badge tone="accent">נוכחי</Badge>} {(finRow.purchPartial || finRow.cashPartial || finRow.vatPartial) && <span title='נוב׳-דצמ׳ 2025: רכש החודש נמוך מאוד מעלות הסחורה שנמכרה — תעודות רכש חסרות בקופה. התזרים והמע״מ (ששולם בינואר) לא אמינים'><Badge tone="warn">רכש חלקי</Badge></span>}</div>
                     <div style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: cashNet >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                       ₪{Math.round(cashNet).toLocaleString('he-IL')}
                     </div>
@@ -1189,7 +1189,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 const numS = { textAlign: 'end', fontVariantNumeric: 'tabular-nums' };
                 return (
                   <tr key={`cf-${m.m}`} style={m.current ? { background: 'var(--accent-soft)' } : {}}>
-                    <td style={{ fontWeight: 700 }}>{m.m}{m.current && <Badge tone="accent" style={{ marginInlineStart: 6 }}>נוכחי</Badge>}</td>
+                    <td style={{ fontWeight: 700 }}>{m.m}{m.current && <Badge tone="accent" style={{ marginInlineStart: 6 }}>נוכחי</Badge>} {(finRow.purchPartial || finRow.cashPartial || finRow.vatPartial) && <span title='נוב׳-דצמ׳ 2025: רכש החודש נמוך מאוד מעלות הסחורה שנמכרה — תעודות רכש חסרות בקופה. התזרים והמע״מ (ששולם בינואר) לא אמינים'><Badge tone="warn">רכש חלקי</Badge></span>}</td>
                     <td style={{ ...numS, fontWeight: 700 }}>₪{salesIncl.toLocaleString('he-IL')}</td>
                     <td style={{ ...numS, color: ext > 0 ? 'var(--accent-strong)' : 'var(--ink-3)' }}>
                       {ext > 0 ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—'}
@@ -1403,7 +1403,9 @@ const Monthly = ({ activeBranch = 'both' }) => {
         const ext = Number(finRow.extContribution) || 0;   // אחרי עלות סחורה ועמלת וולט/תן-ביס
         const salaries = Number(finRow.salaries) || 0;   // משעות העובדים (data-live), אחרת ידני
         const otherExp = (Number(finRow.expenseNet) || 0) - salaries;
-        const salLabel = finRow.salaries_source === 'payslip'
+        const salLabel = finRow.salaries_source === 'estimate'
+          ? '− עלות שכר (משוער — ממוצע חודשים עם שעות; אין שעות לחודש זה)'
+          : finRow.salaries_source === 'payslip'
           ? `− עלות שכר (מתלושים בפועל · ${finRow.payroll_employees} עובדים)`
           : finRow.salaries_source === 'hours'
           ? `− עלות שכר (משעות · ${finRow.payroll_employees} עובדים · ${finRow.payroll_hours} ש׳)`

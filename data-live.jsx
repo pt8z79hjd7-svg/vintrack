@@ -647,6 +647,9 @@ async function loadAllData() {
   const FIN_STD = FIN_EXP.concat(FIN_INC);
   // no_vat = הוצאה פטורה ממע"מ (ביטוח, עמלות…) — הסכום כמו שהוא, ולא מורידים ממנו מע"מ ב-P&L
   // pct_rev = הוצאה כאחוז ממחזור הסניף (ללא מע"מ) — עמלות סליקת אשראי. הסכום נשמר כולל מע"מ (העמלה חייבת מע"מ).
+  // חודש נוכחי = "עד היום": הוצאות קבועות (בסכום קבוע) מוכפלות בחלק החודש שעבר — אחרת ביום 1 רואים הפסד של חודש שלם
+  const _nowD = new Date();
+  const _dayFrac = _nowD.getDate() / new Date(_nowD.getFullYear(), _nowD.getMonth() + 1, 0).getDate();
   const _revByMonth = {};
   MONTHLY.forEach((x) => { _revByMonth[x.month] = { mikado: n(x.mikado), kohav: n(x.kohav), total: n(x.total) }; });
   const _fxIncl = (it, m) => {
@@ -655,7 +658,8 @@ async function loadAllData() {
       const base = it.branch === 'mikado' ? n(r.mikado) : it.branch === 'kohav' ? n(r.kohav) : n(r.total);
       return Math.round(base * n(it.pct_rev) / 100 * (it.no_vat ? 1 : _VM) * 100) / 100;
     }
-    return Math.round(n(it.amount) * (it.incl_vat === false && !it.no_vat ? _VM : 1) * 100) / 100;
+    const f = m === curMonth ? _dayFrac : 1;
+    return Math.round(n(it.amount) * (it.incl_vat === false && !it.no_vat ? _VM : 1) * f * 100) / 100;
   };
   const _fxCols = (it, m) => {
     const a = _fxIncl(it, m);
@@ -711,6 +715,7 @@ async function loadAllData() {
       else row.other_expense += v;
     });
     row.fixed_total = items.reduce((a, it) => a + _fxIncl(it, m), 0);
+    if (m === curMonth) row.fixed_partial = _dayFrac;
     return row;
   }
 
@@ -718,6 +723,21 @@ async function loadAllData() {
   finRows.forEach((r) => { if (r.month) _finByMonth[r.month] = r; });
   const _allMonths = new Set([curMonth, ...Object.keys(_payByMonth), ...MONTHLY.map((x) => x.month).filter(Boolean)]);
   _allMonths.forEach((m) => { if (!_finByMonth[m]) _finByMonth[m] = { month: m }; });
+  // שכר משוער לחודשים בלי שעות ובלי שכר ידני (נוב' 2025–אפר' 2026: העובדים עבדו — התלושים מתחילים 11/2025 —
+  // אבל השעות לא נמשכו). ממוצע עלות-מעסיק של החודשים המלאים עם שעות/תלושים. מסומן salaries_source='estimate'.
+  {
+    const full = Object.keys(_payByMonth).filter((mk) => mk < curMonth && _payByMonth[mk].total > 0).sort();
+    if (full.length) {
+      const avg = (f) => full.reduce((a, mk) => a + n(_payByMonth[mk][f]), 0) / full.length;
+      const est = { total: avg('total'), gross: avg('gross'), hours: 0, emps: Math.round(avg('emps')), estimated: true };
+      MONTHLY.forEach((x) => {
+        const mk = x.month;
+        if (!mk || mk >= full[0] || mk >= curMonth || _payByMonth[mk]) return;
+        if (n((_finByMonth[mk] || {}).salaries) > 0) return;   // יש שכר ידני — לא דורסים
+        _payByMonth[mk] = { ...est };
+      });
+    }
+  }
   Object.values(_finByMonth).forEach((raw0) => {
     const raw = _applyFixed(raw0);
     const pay = _payByMonth[raw.month];
@@ -740,7 +760,7 @@ async function loadAllData() {
     fm.salaries_gross = Math.round(pay.gross);
     fm.payroll_hours = Math.round(pay.hours);
     fm.payroll_employees = pay.emps;
-    fm.salaries_source = pay.actual ? 'payslip' : 'hours';
+    fm.salaries_source = pay.actual ? 'payslip' : pay.estimated ? 'estimate' : 'hours';
     if (pay.actual) fm.salaries_model = Math.round(pay.model || 0);
     FINANCE.byMonth[raw.month] = fm;
   });
@@ -814,6 +834,8 @@ async function loadAllData() {
     m.purchases = purch;
     if (fm !== FINANCE.current) {
       fm.grossProfit = m.profit; fm.revenue = m.total; fm.purchases = purch;
+      // רכש < 40% מעלות הסחורה שנמכרה = תעודות רכש חסרות (נוב'-דצמ' 2025) → תזרים ומע"מ לא אמינים
+      fm.purchPartial = purch < 0.4 * Math.max(0, n(m.total) - n(m.profit));
       _recalcPL(fm);
     }
     m.plProfit = fm.cashNet;
@@ -840,7 +862,8 @@ async function loadAllData() {
       p.months.sort();
       p.endMonth = `${y}-${String(endMo).padStart(2, '0')}`;
       p.due = `${dueY}-${String(dueMo).padStart(2, '0')}-15`;
-      p.closed = curMonth > p.endMonth;   // התקופה הסתיימה — הסכום סופי (בכפוף לנתונים)
+      p.closed = curMonth > p.endMonth;
+      p.partial = p.months.some((mk) => (FINANCE.byMonth[mk] || {}).purchPartial);   // רכש חסר → מע"מ מנופח   // התקופה הסתיימה — הסכום סופי (בכפוף לנתונים)
       VAT_PERIODS.push(p);
     });
     VAT_PERIODS.sort((a, b) => a.key.localeCompare(b.key));
@@ -886,8 +909,9 @@ async function loadAllData() {
   MONTHLY.forEach((m) => {
     const fm = FINANCE.byMonth[m.month];
     if (!fm) return;
-    fm.purchPaid = _paidBy[m.month] || 0;       // תשלומים לספקים החודש (כולל מע"מ)
-    fm.vatPaid = _vatDueBy[m.month] || 0;       // מע"מ ששולם/ישולם ב-15 לחודש זה
+    fm.purchPaid = (_paidBy[m.month] || 0) * (m.month === curMonth ? _dayFrac : 1);   // תשלומים לספקים (כולל מע"מ); נוכחי = עד היום
+    fm.vatPaid = _vatDueBy[m.month] || 0;
+    fm.vatPartial = VAT_PERIODS.some((p) => p.partial && p.due.slice(0, 7) === m.month);   // מע"מ ששולם על תקופה עם רכש חסר       // מע"מ ששולם/ישולם ב-15 לחודש זה
     fm.cashPartial = m.month === _firstM;       // חודש ראשון — חסרים תשלומים על רכש/מע"מ מלפני הנתונים
     fm.cashNet = fm.revenue * _VM + fm.totalIncome - (fm.deliveryCommission || 0) * _VM
                - fm.purchPaid - fm.totalExpense - fm.vatPaid;

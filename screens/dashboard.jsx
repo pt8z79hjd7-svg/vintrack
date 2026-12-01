@@ -434,7 +434,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
           <div className="card" style={{ padding: '16px 20px', borderRight: `3px solid ${netOK ? 'var(--ok)' : 'var(--danger)'}` }}>
             <div className="between" style={{ alignItems: 'flex-start', marginBottom: 12 }}>
               <div>
-                <div className="muted" style={{ fontSize: 11 }}>רווח נטו אמיתי · {monthRaw.m || ''} · כלל החנות</div>
+                <div className="muted" style={{ fontSize: 11 }}>רווח נטו אמיתי · {monthRaw.m || ''} · כלל החנות{F.fixed_partial ? ` · עד היום (הוצאות קבועות ${Math.round(F.fixed_partial * 100)}% מהחודש)` : ''}</div>
                 <div style={{ fontSize: 26, fontWeight: 800, color: netOK ? 'var(--ok)' : 'var(--danger)', fontVariantNumeric: 'tabular-nums' }}>
                   {fmtCurrency(Math.round(net))}
                 </div>
