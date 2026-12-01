@@ -252,25 +252,8 @@ const EmployeeSales = ({ activeBranch = 'both' }) => {
       if (!window.EMPLOYEE_HOURS) window.EMPLOYEE_HOURS = {};
       window.EMPLOYEE_HOURS[key] = { ...payload };
 
-      // עדכון monthly_finance.salaries — סכום ברוטו של כל העובדים לחודש זה
-      let grossSum = 0;
-      (window.EMPLOYEES || []).forEach((e2) => {
-        const h2 = window.EMPLOYEE_HOURS[`${e2.id}__${payrollMonth}`];
-        if (!h2) return;
-        const p2 = window.calcPayroll(empRate(e2), h2);
-        grossSum += p2.total;
-      });
-      if (grossSum > 0) {
-        const finRow = (window.FINANCE?.byMonth || {})[payrollMonth];
-        const finPayload = { month: payrollMonth, salaries: Math.round(grossSum) };
-        // שמור גם את שאר השדות אם קיימים
-        if (finRow) {
-          ['rent','electricity','water','arnona','management','other_expense','wolt','tenbis','external_sales','notes'].forEach(k => {
-            if (finRow[k] != null) finPayload[k] = finRow[k];
-          });
-        }
-        await window.sb.from('monthly_finance').upsert(finPayload, { onConflict: 'month' });
-      }
+      // עלות השכר בהוצאות החודש מחושבת מהשעות ב-data-live (כל חודש עם שעות) — אין צורך לכתוב
+      // ל-monthly_finance. (בעבר נכתב כאן — והעתיק סכומים מחושבים כולל הוצאות קבועות → כפילות.)
       (window.toast?.success || alert)(`✓ שעות ${emp.name} נשמרו`);
       setTimeout(() => window.refreshData && window.refreshData('payroll-save'), 400);
     } catch (e) {

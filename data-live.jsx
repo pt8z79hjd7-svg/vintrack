@@ -468,6 +468,7 @@ async function loadAllData() {
   let PRICE_HISTORY = null;  // שינויי מחיר/עלות מהאפליקציה (settings['price_history'], נכתב ע"י pull_from_supabase)
   let CLUB_LIVE = null;    // חברי מועדון (settings['club_live'], נכתב ע"י club_members.py)
   let BONUS_LIVE = null;   // בונוס צוות לפי סכום-קבלה (settings['bonus_live'], נכתב ע"י הצינור)
+  let FIXED_EXPENSES = []; // הוצאות קבועות (settings['fixed_expenses'], נערך בהגדרות ← כספים)
   const SETTINGS = { profitTarget: 25, defaultMin: 3, categoryMin: {}, showInclVat: true };
   const setRows = (setR && setR.data) ? setR.data : [];
   if (setRows.length) {
@@ -508,6 +509,11 @@ async function loadAllData() {
         try { if (typeof cv === 'string') cv = JSON.parse(cv); } catch { cv = null; }
         if (cv && typeof cv === 'object' && cv.months) CLUB_LIVE = cv;
       }
+      else if (r.key === 'fixed_expenses') {
+        let fv = r.value;
+        try { if (typeof fv === 'string') fv = JSON.parse(fv); } catch { fv = null; }
+        if (fv && Array.isArray(fv.items)) FIXED_EXPENSES = fv.items;
+      }
       else if (r.key === 'category_min') {
         let v = r.value;
         try { if (typeof v === 'string') v = JSON.parse(v); } catch { v = {}; }
@@ -542,6 +548,7 @@ async function loadAllData() {
     o.totalIncome = FIN_INC.reduce((a, f) => a + o[f], 0);
     // lines = פירוק פר-סניף (מיקדו/כוכב/משותף) + שורות מותאמות — נשמר מהעורך בהגדרות
     o.lines = Array.isArray(row.lines) ? row.lines : [];
+    o.fixed_total = n(row.fixed_total);   // סכום הוצאות קבועות שהוחלו על החודש (0 = אין)
     o.expMik = o.lines.filter(l => l.type === 'expense').reduce((a, l) => a + n(l.mikado), 0);
     o.expKoc = o.lines.filter(l => l.type === 'expense').reduce((a, l) => a + n(l.kohav), 0);
     o.expShared = o.lines.filter(l => l.type === 'expense').reduce((a, l) => a + n(l.shared), 0);
@@ -583,10 +590,75 @@ async function loadAllData() {
       pm.emps++;
     });
   });
+  // ─── הוצאות קבועות (settings['fixed_expenses']) — חלות על כל חודש בטווח from..to (ריק = כל החודשים).
+  // פריט = {id, label, cat, amount, incl_vat, branch: mikado|kohav|shared|half, from, to, replaces[]}.
+  // cat סטנדרטי (rent/management/...) → מחליף את התא של אותו סניף בשורת הקטגוריה (ו"משותף" ידני נמחק
+  //   כשהקבועות מכסות את שני הסניפים). cat='other' → שורה נפרדת (fixed:true) שנכנסת ל-other_expense.
+  // סכומים נשמרים במסך כפי שהוזנו בהוצאות — כולל מע"מ (incl_vat=false → ×VAT_M).
+  const _VM = (window.money && window.money.VAT_M) || 1.18;
+  const FIN_STD = FIN_EXP.concat(FIN_INC);
+  const _fxIncl = (it) => Math.round(n(it.amount) * (it.incl_vat === false ? _VM : 1) * 100) / 100;
+  const _fxCols = (it) => {
+    const a = _fxIncl(it);
+    if (it.branch === 'mikado') return { mikado: a, kohav: 0, shared: 0 };
+    if (it.branch === 'kohav') return { mikado: 0, kohav: a, shared: 0 };
+    if (it.branch === 'half') return { mikado: a / 2, kohav: a / 2, shared: 0 };
+    return { mikado: 0, kohav: 0, shared: a };
+  };
+  const _fxActive = (it, m) => (!it.from || m >= it.from) && (!it.to || m <= it.to);
+  function _applyFixed(raw) {
+    const m = raw.month;
+    const items = FIXED_EXPENSES.filter((it) => it && n(it.amount) > 0 && _fxActive(it, m));
+    if (!items.length) return raw;
+    // בסיס שורות: lines קיימות, או המרה מהפורמט הישן (סכום לשדה → "משותף")
+    let lines = (Array.isArray(raw.lines) && raw.lines.length)
+      ? raw.lines.map((l) => ({ ...l }))
+      : FIN_STD.filter((k) => n(raw[k])).map((k) => ({ k, label: k, type: FIN_EXP.includes(k) ? 'expense' : 'income',
+                                                        mikado: 0, kohav: 0, shared: n(raw[k]) }));
+    const repl = new Set(items.flatMap((it) => it.replaces || []));
+    lines = lines.filter((l) => !l.fixed && !(!l.k && repl.has(l.label)));
+    // קטגוריות סטנדרטיות — החלפה פר-תא
+    const byCat = {};
+    items.filter((it) => FIN_EXP.includes(it.cat)).forEach((it) => { (byCat[it.cat] = byCat[it.cat] || []).push(it); });
+    Object.keys(byCat).forEach((k) => {
+      const fx = { mikado: 0, kohav: 0, shared: 0 }, cov = { mik: false, koc: false, sh: false };
+      byCat[k].forEach((it) => {
+        const c = _fxCols(it);
+        fx.mikado += c.mikado; fx.kohav += c.kohav; fx.shared += c.shared;
+        if (c.mikado) cov.mik = true; if (c.kohav) cov.koc = true; if (c.shared) cov.sh = true;
+      });
+      if (cov.mik && cov.koc) cov.sh = true;   // שני הסניפים מכוסים → "משותף" ידני היה אומדן — נמחק
+      let ln = lines.find((l) => l.k === k);
+      if (!ln) { ln = { k, label: k, type: 'expense', mikado: 0, kohav: 0, shared: 0 }; lines.push(ln); }
+      if (cov.mik) ln.mikado = Math.round(fx.mikado * 100) / 100;
+      if (cov.koc) ln.kohav = Math.round(fx.kohav * 100) / 100;
+      if (cov.sh) ln.shared = Math.round(fx.shared * 100) / 100;
+      ln.fixed_cells = cov;
+      ln.fixed_items = byCat[k].map((it) => it.label);
+    });
+    // שאר הפריטים — שורות נפרדות
+    items.filter((it) => !FIN_EXP.includes(it.cat)).forEach((it) => {
+      lines.push({ id: 'fx_' + it.id, label: it.label, type: 'expense', fixed: true, ..._fxCols(it) });
+    });
+    // סכומי legacy מחדש (כמו saveFinance: שורות מותאמות → other_expense / external_sales)
+    const row = { ...raw, lines };
+    FIN_STD.forEach((k) => { row[k] = 0; });
+    lines.forEach((l) => {
+      const v = n(l.mikado) + n(l.kohav) + n(l.shared);
+      if (l.k && FIN_STD.includes(l.k)) row[l.k] += v;
+      else if (l.type === 'income') row.external_sales += v;
+      else row.other_expense += v;
+    });
+    row.fixed_total = items.reduce((a, it) => a + _fxIncl(it), 0);
+    return row;
+  }
+
   const _finByMonth = {};
   finRows.forEach((r) => { if (r.month) _finByMonth[r.month] = r; });
-  Object.keys(_payByMonth).forEach((m) => { if (!_finByMonth[m]) _finByMonth[m] = { month: m }; });
-  Object.values(_finByMonth).forEach((raw) => {
+  const _allMonths = new Set([curMonth, ...Object.keys(_payByMonth), ...MONTHLY.map((x) => x.month).filter(Boolean)]);
+  _allMonths.forEach((m) => { if (!_finByMonth[m]) _finByMonth[m] = { month: m }; });
+  Object.values(_finByMonth).forEach((raw0) => {
+    const raw = _applyFixed(raw0);
     const pay = _payByMonth[raw.month];
     if (!pay || pay.total <= 0) { FINANCE.byMonth[raw.month] = mkFin(raw); return; }
     const calc = Math.round(pay.total);
@@ -673,7 +745,7 @@ async function loadAllData() {
     ORDERS, TRANSFERS, PROMOTIONS, ACTIVITY: [], INVENTORY_VALUE_BY_MONTH, INVENTORY_VALUE_TOTAL,
     DAILY_DETAILS, APPROVED_PRODUCTS,
     PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, PRICE_HISTORY, REGISTER_PRICES, HEALTH_LIVE, COVERAGE_ATTENTION,
-    EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS,
+    EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS, FIXED_EXPENSES,
     SUPPLIER_PURCHASES, SUPPLIER_TERMS,
     BARCODE_ALIAS: _barcodeAlias,
     PAST_ORDERS, LAST_RECEIVED, SENT_ORDERS, ORDER_RECS,

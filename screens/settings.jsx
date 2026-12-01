@@ -1,3 +1,98 @@
+// === הוצאות קבועות — settings['fixed_expenses'] → data-live מחיל על כל חודש בטווח ===
+const FX_CATS = [
+  { k: 'rent', label: 'שכירות' }, { k: 'management', label: 'דמי ניהול' },
+  { k: 'electricity', label: 'חשמל' }, { k: 'water', label: 'מים' }, { k: 'arnona', label: 'ארנונה' },
+  { k: 'other', label: 'אחר (שורה נפרדת)' },
+];
+const FX_BRANCHES = [
+  { k: 'mikado', label: 'מיקדו' }, { k: 'kohav', label: 'כוכב' },
+  { k: 'half', label: 'חצי-חצי' }, { k: 'shared', label: 'משותף' },
+];
+const FixedExpensesCard = () => {
+  useLiveData();
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  React.useEffect(() => {
+    if (dirty) return;   // לא לדרוס עריכה פתוחה ב-refresh
+    setItems((window.FIXED_EXPENSES || []).map(it => ({ ...it })));
+  }, [window.LAST_REFRESH]);
+  const VM = (window.money && window.money.VAT_M) || 1.18;
+  const incl = (it) => (Number(it.amount) || 0) * (it.incl_vat === false ? VM : 1);
+  const upd = (id, patch) => { setDirty(true); setItems(xs => xs.map(x => x.id === id ? { ...x, ...patch } : x)); };
+  const del = (id) => { setDirty(true); setItems(xs => xs.filter(x => x.id !== id)); };
+  const add = () => { setDirty(true); setItems(xs => [...xs, { id: 'u' + Date.now(), label: '', cat: 'other', amount: '', incl_vat: true, branch: 'shared', from: '', to: '' }]); };
+  const save = async () => {
+    const clean = items.filter(it => it.label && Number(it.amount) > 0).map(it => ({
+      ...it, amount: Number(it.amount), from: it.from || null, to: it.to || null,
+    }));
+    setBusy(true);
+    const { error } = await window.sb.from('settings').upsert({ key: 'fixed_expenses', value: { items: clean, updated: new Date().toISOString() } }, { onConflict: 'key' });
+    setBusy(false);
+    if (error) { (window.toast?.error || alert)('שמירה נכשלה: ' + error.message); return; }
+    setDirty(false);
+    (window.toast?.success || alert)('✓ הוצאות קבועות נשמרו');
+    setTimeout(() => window.refreshData && window.refreshData('fixed-exp-save'), 400);
+  };
+  const recurring = items.filter(it => !(it.from && it.to && it.from === it.to));
+  const sumBy = (b) => recurring.reduce((a, it) => {
+    const v = incl(it);
+    if (it.branch === b) return a + v;
+    if (it.branch === 'half' && (b === 'mikado' || b === 'kohav')) return a + v / 2;
+    return a;
+  }, 0);
+  const fmt = (v) => '₪' + Math.round(v).toLocaleString('he-IL');
+  const inS = { padding: '5px 6px', fontSize: 12.5 };
+  return (
+    <Card title="📌 הוצאות קבועות" sub="נכנסות אוטומטית לכל חודש בטווח — לא צריך להזין כל חודש. חד-פעמי = אותו חודש ב'מ-' וב'עד'">
+      <div style={{ padding: 18 }}>
+        <div className="row" style={{ gap: 16, flexWrap: 'wrap', marginBottom: 12, fontSize: 13 }}>
+          <span>חודשי קבוע: <b>{fmt(recurring.reduce((a, it) => a + incl(it), 0))}</b></span>
+          <span style={{ color: BRANCHES[0]?.color }}>מיקדו {fmt(sumBy('mikado'))}</span>
+          <span style={{ color: BRANCHES[1]?.color }}>כוכב {fmt(sumBy('kohav'))}</span>
+          <span className="muted">משותף {fmt(sumBy('shared'))}</span>
+          <span className="muted">(כולל מע״מ)</span>
+        </div>
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr>
+              <th>הוצאה</th><th>קטגוריה</th><th>סכום</th><th>מע״מ</th><th>סניף</th><th>מ-</th><th>עד</th>
+              <th style={{ textAlign: 'end' }}>כולל מע״מ</th><th />
+            </tr></thead>
+            <tbody>
+              {items.map(it => (
+                <tr key={it.id}>
+                  <td><input className="input" value={it.label} onChange={e => upd(it.id, { label: e.target.value })} style={{ ...inS, minWidth: 170 }} /></td>
+                  <td><select className="input" value={it.cat} onChange={e => upd(it.id, { cat: e.target.value })} style={inS}>
+                    {FX_CATS.map(c => <option key={c.k} value={c.k}>{c.label}</option>)}</select></td>
+                  <td><input className="input" type="number" step="0.01" value={it.amount} onChange={e => upd(it.id, { amount: e.target.value })} style={{ ...inS, width: 95 }} /></td>
+                  <td><select className="input" value={it.incl_vat === false ? 'excl' : 'incl'} onChange={e => upd(it.id, { incl_vat: e.target.value === 'incl' })} style={inS}>
+                    <option value="incl">כולל</option><option value="excl">לא כולל</option></select></td>
+                  <td><select className="input" value={it.branch} onChange={e => upd(it.id, { branch: e.target.value })} style={inS}>
+                    {FX_BRANCHES.map(b => <option key={b.k} value={b.k}>{b.label}</option>)}</select></td>
+                  <td><input className="input" type="month" value={it.from || ''} onChange={e => upd(it.id, { from: e.target.value })} style={{ ...inS, width: 125 }} /></td>
+                  <td><input className="input" type="month" value={it.to || ''} onChange={e => upd(it.id, { to: e.target.value })} style={{ ...inS, width: 125 }} /></td>
+                  <td style={{ textAlign: 'end', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmt(incl(it))}</td>
+                  <td><button className="btn btn-sm" onClick={() => del(it.id)} title="מחק" style={{ width: 28, padding: 2 }}>✕</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="row" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className="btn btn-sm" onClick={add}>+ הוסף הוצאה קבועה</button>
+          <button className="btn btn-primary" onClick={save} disabled={busy || !dirty}>{busy ? 'שומר…' : 'שמור הוצאות קבועות'}</button>
+          {dirty && <span className="muted" style={{ fontSize: 12 }}>יש שינויים שלא נשמרו</span>}
+        </div>
+        <div className="muted" style={{ fontSize: 12, marginTop: 12, lineHeight: 1.6 }}>
+          💡 קטגוריה רגילה (שכירות/דמי ניהול/חשמל…) <b>מחליפה</b> את מה שהוזן ידנית באותו סניף בחודשים שבטווח. "אחר" = שורה נוספת.
+          "מ-" ריק = מתחילת הנתונים · "עד" ריק = בלי סוף. שינוי סכום (למשל העלאת שכירות): לסגור את הישן ב"עד" ולהוסיף חדש מהחודש הבא.
+        </div>
+      </div>
+    </Card>
+  );
+};
+
 // === Settings — הגדרות גלובליות + min_stock להמלצות הזמנה ===
 const Settings = ({ activeBranch = 'both' }) => {
   const [sec, setSec] = useState('general');   // A2: טאב הגדרות פעיל
@@ -175,6 +270,7 @@ const Settings = ({ activeBranch = 'both' }) => {
     const lines = Array.isArray(row.lines) ? row.lines : [];
     if (lines.length) {
       lines.forEach((ln, i) => {
+        if (ln.fixed) return;   // הוצאה קבועה — מוצגת לקריאה בלבד, לא נשמרת מהעורך (data-live מוסיף בכל טעינה)
         const vals = { mik: ln.mikado || '', koc: ln.kohav || '', sh: ln.shared || '' };
         if (ln.k && stdKeys.has(ln.k)) init[ln.k] = vals;
         else custom.push({ id: ln.id || `c${i}`, label: ln.label || '', type: ln.type || 'expense', ...vals });
@@ -197,9 +293,14 @@ const Settings = ({ activeBranch = 'both' }) => {
     const incStd = FIN_INC_FIELDS.reduce((a, f) => a + _splitSum(finVals[f.k]), 0);
     const expCus = finLines.filter(l => l.type === 'expense').reduce((a, l) => a + _splitSum(l), 0);
     const incCus = finLines.filter(l => l.type === 'income').reduce((a, l) => a + _splitSum(l), 0);
-    const exp = expStd + expCus, inc = incStd + incCus;
+    // הוצאות קבועות "אחר" (שורות fixed) — לא בעורך אבל כן בחישוב
+    const fxLines = (((window.FINANCE?.byMonth || {})[finMonth] || {}).lines || []).filter(l => l.fixed);
+    const _fxCol = { mik: 'mikado', koc: 'kohav', sh: 'shared' };
+    const expFx = fxLines.reduce((a, l) => a + (Number(l.mikado) || 0) + (Number(l.kohav) || 0) + (Number(l.shared) || 0), 0);
+    const exp = expStd + expCus + expFx, inc = incStd + incCus;
     const _branchTot = (key) => FIN_EXP_FIELDS.reduce((a, f) => a + (Number(finVals[f.k]?.[key]) || 0), 0)
-      + finLines.filter(l => l.type === 'expense').reduce((a, l) => a + (Number(l[key]) || 0), 0);
+      + finLines.filter(l => l.type === 'expense').reduce((a, l) => a + (Number(l[key]) || 0), 0)
+      + fxLines.reduce((a, l) => a + (Number(l[_fxCol[key]]) || 0), 0);
     const M = (window.MONTHLY || []).find(x => x.month === finMonth) || null;
     const gross = M ? M.profit : 0;
     const revenue = M ? M.total : 0;
@@ -777,15 +878,18 @@ const Settings = ({ activeBranch = 'both' }) => {
             // שכר מחושב משעות (data-live) — נעול לעריכה כאן; עורכים שעות/תעריף בעובדים ← שכר
             const _finRow = (window.FINANCE?.byMonth || {})[finMonth] || {};
             const salLocked = _finRow.salaries_source === 'hours';
+            // locked: true (כל השורה) או {mik,koc,sh} — תאים שמגיעים מהוצאה קבועה
+            const _lk = (locked, c) => locked === true || !!(locked && locked[c]);
+            const _fxSt = { background: 'var(--surface-2, rgba(0,0,0,.04))' };
             const splitRow = (label, vals, onCh, extra, locked) => (
               <div className="fin-split-row">
                 <div className="fin-split-label" style={{ fontWeight: 600, fontSize: 13 }}>{label}</div>
-                <input className="input" type="number" min="0" value={vals.mik ?? ''} placeholder="0" disabled={locked}
-                       onChange={(e) => onCh({ mik: e.target.value })} style={inSt} />
-                <input className="input" type="number" min="0" value={vals.koc ?? ''} placeholder="0" disabled={locked}
-                       onChange={(e) => onCh({ koc: e.target.value })} style={inSt} />
-                <input className="input" type="number" min="0" value={vals.sh ?? ''} placeholder="0" disabled={locked}
-                       onChange={(e) => onCh({ sh: e.target.value })} style={inSt} />
+                <input className="input" type="number" min="0" value={vals.mik ?? ''} placeholder="0" disabled={_lk(locked, 'mik')}
+                       onChange={(e) => onCh({ mik: e.target.value })} style={_lk(locked, 'mik') ? { ...inSt, ..._fxSt } : inSt} />
+                <input className="input" type="number" min="0" value={vals.koc ?? ''} placeholder="0" disabled={_lk(locked, 'koc')}
+                       onChange={(e) => onCh({ koc: e.target.value })} style={_lk(locked, 'koc') ? { ...inSt, ..._fxSt } : inSt} />
+                <input className="input" type="number" min="0" value={vals.sh ?? ''} placeholder="0" disabled={_lk(locked, 'sh')}
+                       onChange={(e) => onCh({ sh: e.target.value })} style={_lk(locked, 'sh') ? { ...inSt, ..._fxSt } : inSt} />
                 <span className="fin-split-extra">{extra || null}</span>
               </div>
             );
@@ -805,17 +909,25 @@ const Settings = ({ activeBranch = 'both' }) => {
                 <div className="cat-min-grid">
                   {colHead}
                   {FIN_EXP_FIELDS.map(f => {
-                    const lock = f.k === 'salaries' && salLocked;
+                    const salLock = f.k === 'salaries' && salLocked;
+                    const fxLine = (_finRow.lines || []).find(l => l.k === f.k && l.fixed_cells);
+                    const lock = salLock ? true : (fxLine ? fxLine.fixed_cells : false);
+                    const sub = salLock
+                      ? <>🕐 משעות · {_finRow.payroll_employees} עובדים · {_finRow.payroll_hours} ש׳
+                          {_finRow.salaries_manual > 0 && _finRow.salaries_manual !== _finRow.salaries_calculated
+                            ? ` · ידני היה ₪${Math.round(_finRow.salaries_manual).toLocaleString('he-IL')}` : ''}</>
+                      : fxLine ? <>📌 קבוע: {fxLine.fixed_items.join(' · ')}</> : null;
                     return splitRow(
-                      lock ? <span>{f.label}<div className="muted" style={{ fontSize: 10.5, fontWeight: 400 }}>
-                               🕐 משעות · {_finRow.payroll_employees} עובדים · {_finRow.payroll_hours} ש׳
-                               {_finRow.salaries_manual > 0 && _finRow.salaries_manual !== _finRow.salaries_calculated
-                                 ? ` · ידני היה ₪${Math.round(_finRow.salaries_manual).toLocaleString('he-IL')}` : ''}
-                             </div></span> : f.label,
+                      sub ? <span>{f.label}<div className="muted" style={{ fontSize: 10.5, fontWeight: 400 }}>{sub}</div></span> : f.label,
                       finVals[f.k] || {},
                       (patch) => setFinVals(v => ({ ...v, [f.k]: { ...(v[f.k] || {}), ...patch } })),
                       null, lock);
                   })}
+                  {(_finRow.lines || []).filter(l => l.fixed).map(l => splitRow(
+                    <span>{l.label}<div className="muted" style={{ fontSize: 10.5, fontWeight: 400 }}>📌 הוצאה קבועה</div></span>,
+                    { mik: l.mikado ? Math.round(l.mikado * 100) / 100 : '', koc: l.kohav ? Math.round(l.kohav * 100) / 100 : '',
+                      sh: l.shared ? Math.round(l.shared * 100) / 100 : '' },
+                    () => {}, null, true))}
                   {finLines.filter(l => l.type === 'expense').map(l => splitRow(
                     <input className="input" value={l.label} placeholder="שם ההוצאה…"
                            onChange={(e) => updFinLine(l.id, { label: e.target.value })}
@@ -873,9 +985,12 @@ const Settings = ({ activeBranch = 'both' }) => {
           </div>
           <div className="muted" style={{ fontSize: 12, marginTop: 12, lineHeight: 1.6 }}>
             💡 שכר עובדים — אם הוזנו שעות במסך "עובדים → שכר", השדה <b>"שכר עובדים"</b> ידרס אוטומטית בעלות מעסיק האמיתית.
+            תאים אפורים 📌 = הוצאה קבועה (עריכה בכרטיס "הוצאות קבועות" למטה).
           </div>
         </div>
       </Card>
+
+      <FixedExpensesCard />
 
       </React.Fragment>)}
 
