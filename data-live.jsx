@@ -730,9 +730,22 @@ async function loadAllData() {
   // עמלה לפי ערוץ (ללא מע"מ, מהברוטו): וולט 17% (בעלים); תן ביס ~12% — דוחות ספט'-אוק' 2026: 1,329.66 כולל מע"מ
   // על 9,418 ברוטו (משלוחים ~26%, תשלום-במסעדה ~9%). דריסה: payment_model.delivery_commission = {wolt, tenbis}.
   const _COMM = Object.assign({ wolt: 0.17, tenbis: 0.12 }, (PAYMENT_MODEL || {}).delivery_commission || {});
+  // עד יוני 2026 הזמנות וולט/תן-ביס לא נרשמו בקופה כלל (לא תעודות משלוח, לא מכירה) → אין עלות מתעודות.
+  // בחודש כזה (פחות מ-5 תעודות לערוץ, אבל הוזנה הכנסה) — עלות משוערת = ברוטו × יחס עלות/ברוטו של יוני–נוב' 2026
+  // (וולט: עלות ₪46,730 ÷ ברוטו ₪107,916 = 0.43). דריסה: payment_model.delivery_cost_ratio = {wolt, tenbis}.
+  const _COST_RATIO = Object.assign({ wolt: 0.43, tenbis: 0.43 }, (PAYMENT_MODEL || {}).delivery_cost_ratio || {});
+  function _chCogs(fin, dc, ch) {
+    const rec = dc[ch];
+    if (rec && n(rec.docs) >= 5) return { cost: n(rec.cost_excl), est: false };
+    const gross = n(fin[ch]);
+    if (gross > 0) return { cost: Math.max(n(rec && rec.cost_excl), gross * n(_COST_RATIO[ch])), est: true };
+    return { cost: n(rec && rec.cost_excl), est: false };
+  }
   function _recalcPL(fin) {
     const dc = DELIVERY_COGS[fin.month] || {};
-    fin.deliveryCogs = n(dc.wolt && dc.wolt.cost_excl) + n(dc.tenbis && dc.tenbis.cost_excl);
+    const _cw = _chCogs(fin, dc, 'wolt'), _ct = _chCogs(fin, dc, 'tenbis');
+    fin.deliveryCogs = _cw.cost + _ct.cost;
+    fin.deliveryCogsEst = _cw.est || _ct.est;   // עלות משוערת (לא מתעודות משלוח)
     fin.deliveryCommission = n(fin.wolt) * n(_COMM.wolt) + n(fin.tenbis) * n(_COMM.tenbis);   // ללא מע"מ
     fin.extContribution = fin.incomeNet - fin.deliveryCogs - fin.deliveryCommission;   // תרומת חוץ-קופה נטו
     fin.vatOut = fin.revenue * (_VM - 1) + fin.vatOutExt;

@@ -838,11 +838,13 @@ const Monthly = ({ activeBranch = 'both' }) => {
             )}
           </div>
         }>
-        <div style={{ padding: 16 }}>
-          {data.length ? (
-            <GroupedBarChart data={data} keys={keys} colors={colors} fmt={(v) => fmtCompact(Math.round(v * _vatM()))} height={260} />
-          ) : <div style={{ padding: 30, textAlign: 'center', color: 'var(--ink-3)' }}>אין נתונים בטווח.</div>}
-        </div>
+        {data.length ? (
+          <ChartFold id="monthly-bars" label="הצג גרף (הנתונים בטבלה למטה)">
+            <div style={{ padding: 16 }}>
+              <GroupedBarChart data={data} keys={keys} colors={colors} fmt={(v) => fmtCompact(Math.round(v * _vatM()))} height={260} />
+            </div>
+          </ChartFold>
+        ) : <div style={{ padding: 30, textAlign: 'center', color: 'var(--ink-3)' }}>אין נתונים בטווח.</div>}
       </Card>
 
       {(() => {
@@ -1088,7 +1090,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     </td>
                     <td style={{ ...numS, fontWeight: 600, color: 'var(--ok)' }}>₪{gross.toLocaleString('he-IL')}</td>
                     <td style={{ ...numS, color: ext > 0 ? 'var(--accent-strong)' : ext < 0 ? 'var(--danger)' : 'var(--ink-3)' }}
-                        title={`הכנסה ₪${Math.round(finRow.incomeNet || 0).toLocaleString('he-IL')} − עלות סחורה וולט/תן-ביס ₪${Math.round(finRow.deliveryCogs || 0).toLocaleString('he-IL')} − עמלה ₪${Math.round(finRow.deliveryCommission || 0).toLocaleString('he-IL')} (ללא מע״מ)`}>
+                        title={`הכנסה ₪${Math.round(finRow.incomeNet || 0).toLocaleString('he-IL')} − עלות סחורה וולט/תן-ביס ₪${Math.round(finRow.deliveryCogs || 0).toLocaleString('he-IL')}${finRow.deliveryCogsEst ? ' (משוערת — לא נרשם בקופה)' : ''} − עמלה ₪${Math.round(finRow.deliveryCommission || 0).toLocaleString('he-IL')} (ללא מע״מ)`}>
                       {ext ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—'}
                     </td>
                     <td style={{ ...numS, color: exp > 0 ? 'var(--danger)' : 'var(--ink-3)' }}
