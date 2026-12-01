@@ -549,6 +549,16 @@ async function loadAllData() {
     // lines = פירוק פר-סניף (מיקדו/כוכב/משותף) + שורות מותאמות — נשמר מהעורך בהגדרות
     o.lines = Array.isArray(row.lines) ? row.lines : [];
     o.fixed_total = n(row.fixed_total);   // סכום הוצאות קבועות שהוחלו על החודש (0 = אין)
+    // פיצול מע"מ: הוצאות שאין בהן מע"מ = שכר + ארנונה + הוצאות קבועות שסומנו "פטור" (no_vat_amt)
+    const _vm = (window.money && window.money.VAT_M) || 1.18;
+    o.expNoVat = o.salaries + o.arnona + o.lines
+      .filter((l) => l.type === 'expense' && l.k !== 'salaries' && l.k !== 'arnona')
+      .reduce((a, l) => a + n(l.no_vat_amt), 0);
+    o.expVatIncl = Math.max(0, o.totalExpense - o.expNoVat);
+    o.expenseNet = o.expNoVat + o.expVatIncl / _vm;        // הוצאות ללא מע"מ — ל-P&L
+    o.vatInExp = o.expVatIncl - o.expVatIncl / _vm;        // מע"מ תשומות על הוצאות
+    o.incomeNet = o.totalIncome / _vm;                     // חוץ-קופה הוזן כולל מע"מ
+    o.vatOutExt = o.totalIncome - o.incomeNet;
     o.expMik = o.lines.filter(l => l.type === 'expense').reduce((a, l) => a + n(l.mikado), 0);
     o.expKoc = o.lines.filter(l => l.type === 'expense').reduce((a, l) => a + n(l.kohav), 0);
     o.expShared = o.lines.filter(l => l.type === 'expense').reduce((a, l) => a + n(l.shared), 0);
@@ -597,7 +607,8 @@ async function loadAllData() {
   // סכומים נשמרים במסך כפי שהוזנו בהוצאות — כולל מע"מ (incl_vat=false → ×VAT_M).
   const _VM = (window.money && window.money.VAT_M) || 1.18;
   const FIN_STD = FIN_EXP.concat(FIN_INC);
-  const _fxIncl = (it) => Math.round(n(it.amount) * (it.incl_vat === false ? _VM : 1) * 100) / 100;
+  // no_vat = הוצאה פטורה ממע"מ (ביטוח, עמלות…) — הסכום כמו שהוא, ולא מורידים ממנו מע"מ ב-P&L
+  const _fxIncl = (it) => Math.round(n(it.amount) * (it.incl_vat === false && !it.no_vat ? _VM : 1) * 100) / 100;
   const _fxCols = (it) => {
     const a = _fxIncl(it);
     if (it.branch === 'mikado') return { mikado: a, kohav: 0, shared: 0 };
@@ -635,10 +646,12 @@ async function loadAllData() {
       if (cov.sh) ln.shared = Math.round(fx.shared * 100) / 100;
       ln.fixed_cells = cov;
       ln.fixed_items = byCat[k].map((it) => it.label);
+      ln.no_vat_amt = byCat[k].filter((it) => it.no_vat).reduce((a, it) => a + _fxIncl(it), 0);
     });
     // שאר הפריטים — שורות נפרדות
     items.filter((it) => !FIN_EXP.includes(it.cat)).forEach((it) => {
-      lines.push({ id: 'fx_' + it.id, label: it.label, type: 'expense', fixed: true, ..._fxCols(it) });
+      lines.push({ id: 'fx_' + it.id, label: it.label, type: 'expense', fixed: true, ..._fxCols(it),
+                   ...(it.no_vat ? { no_vat_amt: _fxIncl(it) } : {}) });
     });
     // סכומי legacy מחדש (כמו saveFinance: שורות מותאמות → other_expense / external_sales)
     const row = { ...raw, lines };
@@ -696,22 +709,59 @@ async function loadAllData() {
   FINANCE.current.grossProfit = _curM ? _curM.profit : 0;
   FINANCE.current.revenue = _curM ? _curM.total : 0;
   FINANCE.current.purchases = _purchFor(_curM);
+  // revenue/purchases/grossProfit = ללא מע"מ (monthly_summary). הוצאות/חוץ-קופה = כפי שהוזנו (כולל מע"מ).
+  // P&L  = רווח גולמי + חוץ-קופה נטו − הוצאות נטו (מע"מ מורד רק מהוצאות שיש בהן מע"מ — לא שכר/ארנונה).
+  // מע"מ = עסקאות (מכירות+חוץ-קופה) − תשומות (רכש+הוצאות) → לתשלום עד ה-15 בחודש הבא.
+  // תזרים = מכירות כולל − רכש כולל − הוצאות כפי ששולמו + חוץ-קופה − מע"מ לתשלום.
   function _recalcPL(fin) {
-    fin.netProfit = fin.grossProfit + fin.totalIncome - fin.totalExpense;
+    fin.vatOut = fin.revenue * (_VM - 1) + fin.vatOutExt;
+    fin.vatIn = fin.purchases * (_VM - 1) + fin.vatInExp;
+    fin.vatPayable = fin.vatOut - fin.vatIn;   // שלילי = החזר מע"מ
+    fin.netProfit = fin.grossProfit + fin.incomeNet - fin.expenseNet;
     fin.netMargin = fin.revenue > 0 ? (fin.netProfit / fin.revenue) * 100 : 0;
-    fin.plProfit = fin.revenue + fin.totalIncome - fin.purchases - fin.totalExpense;
-    fin.plMargin = fin.revenue > 0 ? (fin.plProfit / fin.revenue) * 100 : 0;
+    fin.cashNet = fin.revenue * _VM + fin.totalIncome - fin.purchases * _VM - fin.totalExpense - fin.vatPayable;
+    fin.plProfit = fin.cashNet;   // שם היסטורי — תזרים
+    fin.plMargin = fin.revenue > 0 ? (fin.cashNet / (fin.revenue * _VM)) * 100 : 0;
   }
   _recalcPL(FINANCE.current);
-  // P&L לכל חודש ב-byMonth
+  // P&L + מע"מ + תזרים לכל חודש
   MONTHLY.forEach(function(m) {
-    const fm = FINANCE.byMonth[m.month];
+    const fm = FINANCE.byMonth[m.month] || (FINANCE.byMonth[m.month] = mkFin({ month: m.month }));
     const purch = _purchFor(m);
-    const inc = fm ? fm.totalIncome : 0;
-    const exp = fm ? fm.totalExpense : 0;
-    m.plProfit = m.total + inc - purch - exp;
     m.purchases = purch;
+    if (fm !== FINANCE.current) {
+      fm.grossProfit = m.profit; fm.revenue = m.total; fm.purchases = purch;
+      _recalcPL(fm);
+    }
+    m.plProfit = fm.cashNet;
+    m.netProfit = fm.netProfit;
+    m.vatPayable = fm.vatPayable;
   });
+  // ─── תקופות מע"מ דו-חודשיות (ינו'-פבר', מרץ-אפר'…) — תשלום עד ה-15 בחודש שאחרי סוף התקופה ───
+  const VAT_PERIODS = [];
+  {
+    const _byP = {};
+    Object.values(FINANCE.byMonth).forEach((fm) => {
+      if (!fm.month || fm.vatPayable == null || isNaN(fm.vatPayable)) return;
+      const [y, mo] = fm.month.split('-').map(Number);
+      const startMo = mo % 2 === 1 ? mo : mo - 1;
+      const key = `${y}-${String(startMo).padStart(2, '0')}`;
+      const p = _byP[key] || (_byP[key] = { key, months: [], vatOut: 0, vatIn: 0, vatPayable: 0 });
+      p.months.push(fm.month);
+      p.vatOut += fm.vatOut; p.vatIn += fm.vatIn; p.vatPayable += fm.vatPayable;
+    });
+    Object.values(_byP).forEach((p) => {
+      const [y, s] = p.key.split('-').map(Number);
+      const endMo = s + 1;
+      const dueY = endMo === 12 ? y + 1 : y, dueMo = endMo === 12 ? 1 : endMo + 1;
+      p.months.sort();
+      p.endMonth = `${y}-${String(endMo).padStart(2, '0')}`;
+      p.due = `${dueY}-${String(dueMo).padStart(2, '0')}-15`;
+      p.closed = curMonth > p.endMonth;   // התקופה הסתיימה — הסכום סופי (בכפוף לנתונים)
+      VAT_PERIODS.push(p);
+    });
+    VAT_PERIODS.sort((a, b) => a.key.localeCompare(b.key));
+  }
 
   // ─── מיזוג ייבוא מקביל: ברקודים מאוחדים מסוכמים תחת המוצר הראשי ───
   const _barcodeAlias = {};
@@ -745,7 +795,7 @@ async function loadAllData() {
     ORDERS, TRANSFERS, PROMOTIONS, ACTIVITY: [], INVENTORY_VALUE_BY_MONTH, INVENTORY_VALUE_TOTAL,
     DAILY_DETAILS, APPROVED_PRODUCTS,
     PROMO_CATEGORIES, PROMO_BY_BARCODE, SETTINGS, FINANCE, BONUS_LIVE, CLUB_LIVE, ALERTS_LIVE, PRICE_HISTORY, REGISTER_PRICES, HEALTH_LIVE, COVERAGE_ATTENTION,
-    EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS, FIXED_EXPENSES,
+    EMPLOYEES, EMPLOYEE_HOURS, GENERIC_PRODUCTS, EXTERNAL_CLIENTS, FIXED_EXPENSES, VAT_PERIODS,
     SUPPLIER_PURCHASES, SUPPLIER_TERMS,
     BARCODE_ALIAS: _barcodeAlias,
     PAST_ORDERS, LAST_RECEIVED, SENT_ORDERS, ORDER_RECS,

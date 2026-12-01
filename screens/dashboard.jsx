@@ -27,7 +27,8 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
   const prev = { ..._prev, total: branchVal(_prev) };
 
   // הכנסות חוץ-קופה (וולט/תן-ביס/אחר) — לתצוגה במחזור הראשי בלבד כש-activeBranch='both'
-  const externalIncome = (activeBranch === 'both' && window.FINANCE?.current?.totalIncome) || 0;
+  // incomeNet = ללא מע"מ (הוזן כולל) — אחרת ×VAT למטה הכפיל מע"מ פעמיים
+  const externalIncome = (activeBranch === 'both' && window.FINANCE?.current?.incomeNet) || 0;
   const revenueWithExternal = current.total + externalIncome;
   const revenueInclVat = Math.round(revenueWithExternal * VAT);
   const revenueStoreOnlyInclVat = Math.round(current.total * VAT);
@@ -418,8 +419,9 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
       {(() => {
         const F = (window.FINANCE && window.FINANCE.current) || {};
         const gross = F.grossProfit || monthRaw.profit || 0;
-        const inc = F.totalIncome || 0;
-        const exp = F.totalExpense || 0;
+        // P&L — הכל ללא מע"מ: חוץ-קופה נטו, הוצאות נטו (שכר/ארנונה כמו שהם)
+        const inc = F.incomeNet || 0;
+        const exp = F.expenseNet || 0;
         const salariesCalc = F.salaries_calculated || 0;  // עלות מעסיק מחושבת
         const otherExp = exp - salariesCalc;              // הוצאות אחרות (שכ"ד/חשמל/וכו')
         const net = gross + inc - exp;
@@ -471,15 +473,18 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
       {/* ─── תזרים מזומנים (Cash Flow) — מכירות מול רכש ששולם מול הוצאות ─── */}
       {(() => {
         const F = (window.FINANCE && window.FINANCE.current) || {};
+        // תזרים = כסף אמיתי → תמיד כולל מע"מ (לא לפי מתג התצוגה), פחות המע"מ שיועבר לרשות המסים
+        const VM = money.VAT_M;
         const revExcl = F.revenue || monthRaw.total || 0;
         const purchExcl = F.purchases || 0;
-        const revV = Math.round(revExcl * VAT);
-        const purchV = Math.round(purchExcl * VAT);
+        const revV = Math.round(revExcl * VM);
+        const purchV = Math.round(purchExcl * VM);
         const inc = F.totalIncome || 0;
         const salCalc = F.salaries_calculated || 0;
         const exp = F.totalExpense || 0;
         const otherExp = exp - salCalc;
-        const cashNet = revV + inc - purchV - exp;
+        const vatPay = Math.round(F.vatPayable || 0);
+        const cashNet = revV + inc - purchV - exp - vatPay;
         const cashMargin = revV > 0 ? (cashNet / revV) * 100 : 0;
         const hasPurch = purchExcl > 0;
         const hasExp = exp > 0;
@@ -491,16 +496,16 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
           <div className="card" style={{ padding: '16px 20px', borderRight: '3px solid var(--accent-strong)' }}>
             <div className="between" style={{ alignItems: 'flex-start', marginBottom: 14 }}>
               <div>
-                <div className="muted" style={{ fontSize: 11 }}>תזרים מזומנים · {monthRaw.m || ''} · {VAT_LBL}</div>
+                <div className="muted" style={{ fontSize: 11 }}>תזרים מזומנים · {monthRaw.m || ''} · כולל מע״מ</div>
                 <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>
-                  מכירות + חוץ-קופה − רכש ששולם לספקים − הוצאות (כולל מע״מ)
+                  מכירות + חוץ-קופה − רכש − הוצאות − מע״מ לתשלום (כולל מע״מ)
                 </div>
               </div>
               <button className="btn btn-sm btn-ghost" onClick={() => onNav('monthly')}>סיכום חודשי →</button>
             </div>
             <div style={{ maxWidth: 440 }}>
               <div style={lineS}>
-                <span>מחזור מכירות ({VAT_LBL})</span>
+                <span>מחזור מכירות (כולל מע״מ)</span>
                 <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{fmtCurrency(revV)}</span>
               </div>
               {inc > 0 && (
@@ -511,7 +516,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
               )}
               <div style={sepS} />
               <div style={lineS}>
-                <span style={{ color: 'var(--danger)' }}>− רכש סחורה ({VAT_LBL})</span>
+                <span style={{ color: 'var(--danger)' }}>− רכש סחורה (כולל מע״מ)</span>
                 <span style={{ fontWeight: 600, color: 'var(--danger)', fontVariantNumeric: 'tabular-nums' }}>
                   {hasPurch ? fmtCurrency(purchV) : <span className="muted">—</span>}
                 </span>
@@ -526,6 +531,12 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
                 <div style={lineS}>
                   <span style={{ color: 'var(--danger)' }}>− הוצאות תפעוליות (שכ״ד/חשמל/ארנונה…)</span>
                   <span style={{ fontWeight: 600, color: 'var(--danger)', fontVariantNumeric: 'tabular-nums' }}>{fmtCurrency(Math.round(otherExp))}</span>
+                </div>
+              )}
+              {vatPay !== 0 && (
+                <div style={lineS}>
+                  <span style={{ color: vatPay > 0 ? 'var(--danger)' : 'var(--ok)' }}>{vatPay > 0 ? '− מע״מ לתשלום (על פעילות החודש)' : '+ החזר מע״מ'}</span>
+                  <span style={{ fontWeight: 600, color: vatPay > 0 ? 'var(--danger)' : 'var(--ok)', fontVariantNumeric: 'tabular-nums' }}>{fmtCurrency(Math.abs(vatPay))}</span>
                 </div>
               )}
               <div style={{ borderTop: '2px solid var(--ink-1)', margin: '6px 0' }} />
@@ -547,6 +558,42 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
                 💡 לחישוב מלא הזן הוצאות חודשיות בהגדרות.
               </div>
             )}
+          </div>
+        );
+      })()}
+
+      {/* ─── מע"מ לתשלום — דיווח דו-חודשי (VAT_PERIODS מ-data-live) ─── */}
+      {activeBranch === 'both' && (() => {
+        const P = window.VAT_PERIODS || [];
+        if (!P.length) return null;
+        const today = new Date().toISOString().slice(0, 10);
+        const MN = ['ינו׳','פבר׳','מרץ','אפר׳','מאי','יוני','יולי','אוג׳','ספט׳','אוק׳','נוב׳','דצמ׳'];
+        const pLabel = (p) => p.months.map(m => MN[+m.slice(5, 7) - 1]).join('–') + ' ' + p.key.slice(0, 4);
+        const dueLabel = (p) => `${+p.due.slice(8, 10)}/${+p.due.slice(5, 7)}`;
+        const toPay = P.filter(p => p.closed && p.due >= today).slice(-1)[0] || null;   // תקופה שנסגרה ועוד לא עבר המועד
+        const open = P.filter(p => !p.closed).slice(-1)[0] || null;                      // תקופה פתוחה — צבירה
+        const amt = (v) => (v < 0 ? 'החזר ' : '') + fmtCurrency(Math.abs(Math.round(v)));
+        const box = (title, p, sub, strong) => (
+          <div style={{ flex: '1 1 200px', padding: '10px 14px', borderRadius: 10, background: strong ? 'var(--accent-soft)' : 'transparent', border: '1px solid var(--line)' }}>
+            <div className="muted" style={{ fontSize: 11 }}>{title}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: p.vatPayable > 0 ? 'var(--danger)' : 'var(--ok)' }}>{amt(p.vatPayable)}</div>
+            <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{sub}</div>
+            <div className="muted" style={{ fontSize: 10.5, marginTop: 4 }}>
+              עסקאות {fmtCurrency(Math.round(p.vatOut))} − תשומות {fmtCurrency(Math.round(p.vatIn))}
+            </div>
+          </div>
+        );
+        return (
+          <div className="card" style={{ padding: '16px 20px', borderRight: '3px solid var(--warn, #c98a00)' }}>
+            <div className="muted" style={{ fontSize: 11, marginBottom: 10 }}>🧾 מע״מ לתשלום · דיווח דו-חודשי · הערכה מנתוני האפליקציה</div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              {toPay && box(`לתשלום עד ${dueLabel(toPay)}`, toPay, `תקופה ${pLabel(toPay)} (סגורה)`, true)}
+              {open && box(`מצטבר — ${pLabel(open)}`, open, `ישולם עד ${dueLabel(open)} · התקופה עוד פתוחה`, !toPay)}
+            </div>
+            <div className="muted" style={{ fontSize: 11, marginTop: 10, lineHeight: 1.5 }}>
+              💡 מע״מ עסקאות (מכירות + וולט/תן-ביס/חיצוני) פחות מע״מ תשומות (רכש סחורה + הוצאות; שכר וארנונה ללא מע״מ).
+              הדיווח בפועל אצל רו״ח עשוי להיות שונה (חשבוניות תשומות שלא הוקלדו, ציוד, רכב).
+            </div>
           </div>
         );
       })()}

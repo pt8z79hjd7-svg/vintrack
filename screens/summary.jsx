@@ -1019,8 +1019,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
           <div className="mcard-list" style={{ padding: '10px 12px' }}>
             {[...sel].reverse().map((m) => {
               const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
-              const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
-              const exp = (finRow.totalExpense || 0);
+              const ext = Number(finRow.incomeNet) || 0;    // חוץ-קופה ללא מע"מ
+              const exp = Number(finRow.expenseNet) || 0;   // הוצאות ללא מע"מ (שכר/ארנונה כמו שהם)
               const rev = Math.round(m.total);
               const gross = Math.round(m.profit);
               const cogs = rev - gross;
@@ -1070,8 +1070,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
             <tbody>
               {[...sel].reverse().map((m) => {
                 const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
-                const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
-                const exp = (finRow.totalExpense || 0);
+                const ext = Number(finRow.incomeNet) || 0;    // חוץ-קופה ללא מע"מ
+                const exp = Number(finRow.expenseNet) || 0;   // הוצאות ללא מע"מ (שכר/ארנונה כמו שהם)
                 const rev = Math.round(m.total);        // ללא מע״מ
                 const gross = Math.round(m.profit);     // = מחזור − COGS
                 const cogs = rev - gross;               // עלות הסחורה שנמכרה בפועל
@@ -1115,7 +1115,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
         )}
         <div className="muted" style={{ fontSize: 11, padding: 14, lineHeight: 1.5 }}>
           💡 <b>גישת רווחיות (P&L):</b> נמדדת רק <b>עלות הסחורה שנמכרה</b> בפועל (COGS) מול המכירות — לא כל הרכש.
-          רווח נטו = רווח גולמי + חוץ-קופה − הוצאות (שכר/שכ״ד/חשמל…). כל הסכומים ללא מע״מ.
+          רווח נטו = רווח גולמי + חוץ-קופה − הוצאות (שכר/שכ״ד/חשמל…). כל הסכומים ללא מע״מ — מחוץ-קופה ומההוצאות מורד המע״מ, חוץ משכר, ארנונה והוצאות שסומנו פטורות.
         </div>
       </Card>
 
@@ -1129,7 +1129,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
               const exp = (finRow.totalExpense || 0);
               const salesIncl = Math.round(money.incl(m.total));
               const purchIncl = Math.round(money.incl(m.purchases));
-              const cashNet = salesIncl + ext - purchIncl - exp;
+              const vat = Math.round(Number(finRow.vatPayable) || 0);   // מע"מ לתשלום על פעילות החודש
+              const cashNet = salesIncl + ext - purchIncl - exp - vat;
               const cell = (label, val, color) => (
                 <div className="mcard-meta-item">
                   <div className="mcard-meta-label">{label}</div>
@@ -1149,6 +1150,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     {cell('חוץ-קופה', ext > 0 ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—')}
                     {cell('רכש סחורה', purchIncl > 0 ? `₪${purchIncl.toLocaleString('he-IL')}` : '—', 'var(--danger)')}
                     {cell('הוצאות', exp > 0 ? `₪${Math.round(exp).toLocaleString('he-IL')}` : '—', 'var(--danger)')}
+                    {cell(vat >= 0 ? 'מע״מ לתשלום' : 'החזר מע״מ', vat ? `₪${Math.abs(vat).toLocaleString('he-IL')}` : '—', vat > 0 ? 'var(--danger)' : 'var(--ok)')}
                   </div>
                 </div>
               );
@@ -1164,6 +1166,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 <th style={{ textAlign: 'end' }}>חוץ-קופה</th>
                 <th style={{ textAlign: 'end' }}>רכש סחורה</th>
                 <th style={{ textAlign: 'end' }}>הוצאות</th>
+                <th style={{ textAlign: 'end' }} title="מע״מ עסקאות − מע״מ תשומות על פעילות החודש (משולם דו-חודשי, עד ה-15 שאחרי התקופה)">מע״מ לתשלום</th>
                 <th style={{ textAlign: 'end' }}>תזרים נטו</th>
                 <th style={{ textAlign: 'end' }}>% מהמכירות</th>
               </tr>
@@ -1175,7 +1178,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 const exp = (finRow.totalExpense || 0);
                 const salesIncl = Math.round(money.incl(m.total));          // מזומן שנכנס = כולל מע״מ
                 const purchIncl = Math.round(money.incl(m.purchases)); // כל הרכש ששולם = כולל מע״מ
-                const cashNet = salesIncl + ext - purchIncl - exp;
+                const vat = Math.round(Number(finRow.vatPayable) || 0);   // מע"מ לתשלום על פעילות החודש
+                const cashNet = salesIncl + ext - purchIncl - exp - vat;
                 const pct = salesIncl > 0 ? (cashNet / salesIncl) * 100 : 0;
                 const cashOK = cashNet >= 0;
                 const numS = { textAlign: 'end', fontVariantNumeric: 'tabular-nums' };
@@ -1192,6 +1196,10 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     <td style={{ ...numS, color: exp > 0 ? 'var(--danger)' : 'var(--ink-3)' }}>
                       {exp > 0 ? `₪${Math.round(exp).toLocaleString('he-IL')}` : '—'}
                     </td>
+                    <td style={{ ...numS, color: vat > 0 ? 'var(--danger)' : vat < 0 ? 'var(--ok)' : 'var(--ink-3)' }}
+                        title={`עסקאות ₪${Math.round(finRow.vatOut || 0).toLocaleString('he-IL')} − תשומות ₪${Math.round(finRow.vatIn || 0).toLocaleString('he-IL')}`}>
+                      {vat ? (vat < 0 ? `החזר ₪${(-vat).toLocaleString('he-IL')}` : `₪${vat.toLocaleString('he-IL')}`) : '—'}
+                    </td>
                     <td style={{ ...numS, fontWeight: 800, color: cashOK ? 'var(--ok)' : 'var(--danger)' }}>
                       ₪{Math.round(cashNet).toLocaleString('he-IL')}
                     </td>
@@ -1207,7 +1215,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
         )}
         <div className="muted" style={{ fontSize: 11, padding: 14, lineHeight: 1.5 }}>
           💡 <b>גישת מזומן (Cash Flow):</b> כסף שנכנס פחות כסף שיצא — כולל <b>כל הרכש</b> שבוצע החודש (גם מה שעדיין לא נמכר), כולל מע״מ.
-          <br />שים לב: רכש כבד בחודש אחד נמכר לאורך כמה חודשים — תזרים שלילי בחודש רכש גדול הוא תקין. תאריך תשלום בפועל לפי תנאי הספק (ראה כרטיס "רכש וחבות לפי ספק").
+          <br /><b>מע״מ לתשלום</b> = מע״מ על המכירות וחוץ-קופה − מע״מ על הרכש וההוצאות (שכר/ארנונה ללא מע״מ). זה כסף של רשות המסים — משולם דו-חודשי, עד ה-15 בחודש שאחרי התקופה. בלעדיו התזרים מנופח.
+          <br />שים לב: רכש כבד בחודש אחד נמכר לאורך כמה חודשים — תזרים שלילי בחודש רכש גדול הוא תקין. העמודות לפי חודש הפעילות; תאריך תשלום בפועל לפי תנאי הספק (ראה כרטיס "רכש וחבות לפי ספק").
         </div>
       </Card>
 
@@ -1385,12 +1394,10 @@ const Monthly = ({ activeBranch = 'both' }) => {
         const cur = curM;
         if (!cur) return null;
         const finRow = (window.FINANCE?.byMonth || {})[cur.month] || {};
-        const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
-        const otherExp = (Number(finRow.rent) || 0) + (Number(finRow.electricity) || 0)
-                        + (Number(finRow.water) || 0) + (Number(finRow.arnona) || 0)
-                        + (Number(finRow.management) || 0) + (Number(finRow.other_expense) || 0);
-        // עלות שכר — משעות העובדים (data-live דורס את salaries כשיש שעות לחודש); אחרת השדה הידני.
-        const salaries = Number(finRow.salaries) || 0;
+        // הכל ללא מע"מ (P&L): חוץ-קופה ÷ מע"מ; הוצאות נטו (שכר/ארנונה ללא מע"מ — כמו שהם)
+        const ext = Number(finRow.incomeNet) || 0;
+        const salaries = Number(finRow.salaries) || 0;   // משעות העובדים (data-live), אחרת ידני
+        const otherExp = (Number(finRow.expenseNet) || 0) - salaries;
         const salLabel = finRow.salaries_source === 'hours'
           ? `− עלות שכר (משעות · ${finRow.payroll_employees} עובדים · ${finRow.payroll_hours} ש׳)`
           : '− עלות שכר (הזנה ידנית)';
@@ -1407,7 +1414,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
           </div>
         );
         return (
-          <Card title={`💎 רווח אמיתי — ${cur.m}`} sub="כולל שכר + כל ההוצאות + הכנסות חוץ-קופה">
+          <Card title={`💎 רווח אמיתי — ${cur.m}`} sub="כולל שכר + כל ההוצאות + הכנסות חוץ-קופה · ללא מע״מ">
             <div style={{ padding: 18 }}>
               <div style={{ marginBottom: 14, paddingBottom: 14, borderBottom: '2px solid var(--line)' }}>
                 <div className="muted" style={{ fontSize: 11 }}>רווח נטו</div>

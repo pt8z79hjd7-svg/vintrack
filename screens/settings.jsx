@@ -18,7 +18,7 @@ const FixedExpensesCard = () => {
     setItems((window.FIXED_EXPENSES || []).map(it => ({ ...it })));
   }, [window.LAST_REFRESH]);
   const VM = (window.money && window.money.VAT_M) || 1.18;
-  const incl = (it) => (Number(it.amount) || 0) * (it.incl_vat === false ? VM : 1);
+  const incl = (it) => (Number(it.amount) || 0) * (it.incl_vat === false && !it.no_vat ? VM : 1);
   const upd = (id, patch) => { setDirty(true); setItems(xs => xs.map(x => x.id === id ? { ...x, ...patch } : x)); };
   const del = (id) => { setDirty(true); setItems(xs => xs.filter(x => x.id !== id)); };
   const add = () => { setDirty(true); setItems(xs => [...xs, { id: 'u' + Date.now(), label: '', cat: 'other', amount: '', incl_vat: true, branch: 'shared', from: '', to: '' }]); };
@@ -66,8 +66,9 @@ const FixedExpensesCard = () => {
                   <td><select className="input" value={it.cat} onChange={e => upd(it.id, { cat: e.target.value })} style={inS}>
                     {FX_CATS.map(c => <option key={c.k} value={c.k}>{c.label}</option>)}</select></td>
                   <td><input className="input" type="number" step="0.01" value={it.amount} onChange={e => upd(it.id, { amount: e.target.value })} style={{ ...inS, width: 95 }} /></td>
-                  <td><select className="input" value={it.incl_vat === false ? 'excl' : 'incl'} onChange={e => upd(it.id, { incl_vat: e.target.value === 'incl' })} style={inS}>
-                    <option value="incl">כולל</option><option value="excl">לא כולל</option></select></td>
+                  <td><select className="input" value={it.no_vat ? 'exempt' : it.incl_vat === false ? 'excl' : 'incl'}
+                              onChange={e => upd(it.id, { incl_vat: e.target.value !== 'excl', no_vat: e.target.value === 'exempt' })} style={inS}>
+                    <option value="incl">כולל</option><option value="excl">לא כולל</option><option value="exempt">פטור (אין מע״מ)</option></select></td>
                   <td><select className="input" value={it.branch} onChange={e => upd(it.id, { branch: e.target.value })} style={inS}>
                     {FX_BRANCHES.map(b => <option key={b.k} value={b.k}>{b.label}</option>)}</select></td>
                   <td><input className="input" type="month" value={it.from || ''} onChange={e => upd(it.id, { from: e.target.value })} style={{ ...inS, width: 125 }} /></td>
