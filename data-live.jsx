@@ -727,11 +727,13 @@ async function loadAllData() {
   // תזרים = מכירות כולל − רכש כולל − הוצאות כפי ששולמו + חוץ-קופה − מע"מ לתשלום.
   // וולט/תן-ביס: ההכנסה מוזנת ברוטו (מה שהלקוח שילם, כולל מע"מ). הסחורה יוצאת בתעודת משלוח ₪0 —
   // העלות שלה לא ברווח הגולמי → מורידים deliveryCogs (delivery_cogs.py) + עמלה (17% מהברוטו, + מע"מ על העמלה).
-  const _COMM = n((PAYMENT_MODEL || {}).delivery_commission) || 0.17;
+  // עמלה לפי ערוץ (ללא מע"מ, מהברוטו): וולט 17% (בעלים); תן ביס ~12% — דוחות ספט'-אוק' 2026: 1,329.66 כולל מע"מ
+  // על 9,418 ברוטו (משלוחים ~26%, תשלום-במסעדה ~9%). דריסה: payment_model.delivery_commission = {wolt, tenbis}.
+  const _COMM = Object.assign({ wolt: 0.17, tenbis: 0.12 }, (PAYMENT_MODEL || {}).delivery_commission || {});
   function _recalcPL(fin) {
     const dc = DELIVERY_COGS[fin.month] || {};
     fin.deliveryCogs = n(dc.wolt && dc.wolt.cost_excl) + n(dc.tenbis && dc.tenbis.cost_excl);
-    fin.deliveryCommission = (n(fin.wolt) + n(fin.tenbis)) * _COMM;          // ללא מע"מ
+    fin.deliveryCommission = n(fin.wolt) * n(_COMM.wolt) + n(fin.tenbis) * n(_COMM.tenbis);   // ללא מע"מ
     fin.extContribution = fin.incomeNet - fin.deliveryCogs - fin.deliveryCommission;   // תרומת חוץ-קופה נטו
     fin.vatOut = fin.revenue * (_VM - 1) + fin.vatOutExt;
     fin.vatIn = fin.purchases * (_VM - 1) + fin.vatInExp + fin.deliveryCommission * (_VM - 1);
