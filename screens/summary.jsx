@@ -865,7 +865,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     <th style={{ textAlign: 'end' }}>מחזור חנות</th>
                     <th style={{ textAlign: 'end' }}>מיקדו</th>
                     <th style={{ textAlign: 'end' }}>כוכב</th>
-                    <th style={{ textAlign: 'end' }}>רווח גולמי</th>
+                    <th style={{ textAlign: 'end' }} title="רווח גולמי תמיד ללא מע״מ (מע״מ אינו רווח)">רווח גולמי <span className="muted" style={{ fontWeight: 400, fontSize: 10 }}>ללא מע״מ</span></th>
                     <th style={{ textAlign: 'end' }}>מרווח %</th>
                     <th style={{ textAlign: 'center' }}>ימים</th>
                     {hasExt && <th style={{ textAlign: 'end' }}>חוץ-קופה</th>}
@@ -874,7 +874,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 </thead>
                 <tbody>
                   {[...sel].reverse().map((m) => {
-                    const ext = extOf(m);
+                    const ext = extOf(m) / money.VAT_M;   // וולט/תן-ביס/חיצוני מוזנים כולל מע"מ → ללא מע"מ, כמו m.total (אחר כך ×_vatM לתצוגה)
                     const total = m.total + m.extra + ext;
                     const marginGood = m.margin >= 25;
                     return (
@@ -1219,7 +1219,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
         </div>
         )}
         <div className="muted" style={{ fontSize: 11, padding: 14, lineHeight: 1.5 }}>
-          💡 <b>גישת מזומן (Cash Flow):</b> כסף שנכנס פחות כסף שיצא — כולל <b>כל הרכש</b> שבוצע החודש (גם מה שעדיין לא נמכר), כולל מע״מ.
+          💡 <b>גישת מזומן (Cash Flow):</b> כסף שנכנס פחות כסף שיצא בפועל באותו חודש — כולל תשלום על <b>כל הרכש</b> (גם סחורה שעוד לא נמכרה), שכר, הוצאות ותשלום המע״מ. כולל מע״מ.
           <br /><b>תשלום לספקים</b> = לפי מועד תשלום, לא לפי חודש הקנייה: ספקי החשבונית המרכזת של אספיריט (~96% מהרכש — טמפו, קסטל, אקרמן, קוקה קולה, פלטר, הכרם…) משולמים שבועית, ~10 ימים אחרי הקנייה (נבדק מול כרטסת אספיריט יוני–נוב'); ספקים ישירים ~חודש. ריחוף מעל העמודה מציג כמה נקנה החודש.
           <br /><b>מע״מ ששולם</b> = התשלום הדו-חודשי ב-15 לחודש (עסקאות − תשומות של התקופה הקודמת). החודש הנוכחי = עד היום (המכירות חלקיות, התשלומים על רכש החודש הקודם כבר יוצאים).
         </div>
