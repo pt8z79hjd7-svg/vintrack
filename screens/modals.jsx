@@ -877,6 +877,46 @@ const ProductDetailModal = ({ product, onClose }) => {
           </div>
         ))}
 
+        {/* ברקודים מאוחדים (product_merges.json) — המלאי של הכרטיס כבר כולל אותם; כאן הפירוט לכל ברקוד. */}
+        {!isGen && Array.isArray(product.extra) && product.extra.length > 0 && (() => {
+          const KH = { duplicate: 'כפילות', vintage: 'בציר', pack: 'אריזה', parallel: 'ייבוא מקביל', variant: 'גרסה' };
+          const ex = product.extra.map((e) => ({ ...e, mult: Number(e.multiplier) || 1,
+            mk: Number(e.stock_mikado) || 0, kc: Number(e.stock_kochav) || 0 }));
+          const ownMk = Math.round((product.stock.mikado - ex.reduce((s, e) => s + e.mk * e.mult, 0)) * 10) / 10;
+          const ownKc = Math.round((product.stock.kohav - ex.reduce((s, e) => s + e.kc * e.mult, 0)) * 10) / 10;
+          const rows = [{ barcode: product.sku, name: product.name, mk: ownMk, kc: ownKc, mult: 1, main: true }].concat(ex);
+          const anyPack = ex.some((e) => e.mult > 1);
+          return (
+            <div style={{ background: 'var(--surface-2, #f6f7f9)', borderRadius: 12, padding: 12, marginBottom: 12 }}>
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>🔗 {rows.length} ברקודים בכרטיס הזה</div>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>
+                  סה״כ מיקדו {product.stock.mikado} · כוכב {product.stock.kohav}{anyPack ? ' (בודדים)' : ''}
+                </div>
+              </div>
+              <div className="muted" style={{ fontSize: 11.5, marginBottom: 8 }}>
+                כל מכירה/רכש תחת אחד הברקודים נספרים לכרטיס הזה. ביטול: מלאי ← איחוד מוצרים ← אוחדו.
+              </div>
+              <div style={{ display: 'grid', gap: 6 }}>
+                {rows.map((x) => (
+                  <div key={x.barcode} className="row" style={{ justifyContent: 'space-between', padding: '6px 10px', gap: 8,
+                    background: x.main ? 'var(--accent-soft, #e7f5ee)' : 'var(--surface, #fff)', borderRadius: 8, fontSize: 13 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ fontWeight: 600 }}>{x.main ? '★ ' : ''}{x.name}</span>
+                      {!x.main && <span className="muted" style={{ marginInlineStart: 6, fontSize: 11 }}>{KH[x.kind] || x.kind}{x.mult > 1 ? ` ×${x.mult}` : ''}</span>}
+                      <div className="muted" style={{ fontSize: 11 }}>{x.barcode}{x.supplier ? ` · ${x.supplier}` : ''}</div>
+                    </div>
+                    <div style={{ textAlign: 'end', whiteSpace: 'nowrap' }}>
+                      <span className={`stock-pill stock-${(x.mk + x.kc) < 0 ? 'danger' : (x.mk + x.kc) === 0 ? 'warn' : 'ok'}`}>מ׳{x.mk} · כ׳{x.kc}</span>
+                      {x.mult > 1 && (x.mk + x.kc) !== 0 && <div className="muted" style={{ fontSize: 10.5 }}>= {(x.mk + x.kc) * x.mult} בודדים</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* גרסאות — מוצרים נפרדים של אותו פריט (אריזה/כשרות). סך משולב בבודדים לפי unit_multiplier. */}
         {!isGen && (() => {
           const v = (window.VARIANT_BY_BARCODE || {})[String(product.sku || product.id)];

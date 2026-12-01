@@ -11,6 +11,7 @@ const NAV_HUBS = [
     { id: 'analysis', label: 'ניתוח',         Icon: IPercent },
     { id: 'dead',     label: 'מלאי מת',       Icon: ITag },
     { id: 'pricing',  label: 'תמחור',         Icon: ICoin },
+    { id: 'merges',   label: 'איחוד מוצרים',  Icon: ISplit },
   ] },
   { id: 'ops',       label: 'תפעול',   Icon: ITruck, subs: [
     { id: 'orders',    label: 'הזמנות',  Icon: ITruck },
@@ -36,6 +37,7 @@ const NAV_ALIAS = {
   analysis:         { hub: 'inventory', sub: 'analysis' },
   'dead-stock':     { hub: 'inventory', sub: 'dead' },
   pricing:          { hub: 'inventory', sub: 'pricing' },
+  merges:           { hub: 'inventory', sub: 'merges' },
   orders:           { hub: 'ops',       sub: 'orders' },
   transfers:        { hub: 'ops',       sub: 'transfers' },
   promos:           { hub: 'ops',       sub: 'promos' },
@@ -240,6 +242,7 @@ function App() {
     if (hubId === 'inventory' && subId === 'stock') return negBadge || undefined;
     if (hubId === 'inventory' && subId === 'new') return newProdBadge || undefined;
     if (hubId === 'inventory' && subId === 'pricing') return pricingBadge || undefined;
+    if (hubId === 'inventory' && subId === 'merges') return (window.mcOpenCount && window.mcOpenCount()) || undefined;
     return undefined;
   };
   const hubBadgeOf = (hubId) => {
@@ -406,6 +409,7 @@ function App() {
         {hub === 'inventory' && sub === 'analysis' && <Analysis activeBranch={activeBranch} onOpen={handleOpen} />}
         {hub === 'inventory' && sub === 'dead' && <DeadStock activeBranch={activeBranch} onOpen={handleOpen} />}
         {hub === 'inventory' && sub === 'pricing' && <Pricing activeBranch={activeBranch} onOpen={handleOpen} />}
+        {hub === 'inventory' && sub === 'merges' && <Merges onOpen={handleOpen} />}
 
         {hub === 'ops' && sub === 'orders' && (
           activeSupplier
