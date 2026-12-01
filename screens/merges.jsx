@@ -138,7 +138,7 @@ const Merges = ({ onOpen }) => {
   const cands = C.candidates || [];
   const open = cands.filter((c) => !D[c.key]);
   const waiting = cands.filter((c) => D[c.key]);
-  const done = [...(C.auto || []).map((e) => ({ ...e, src: 'auto' })), ...(C.approved || []).map((e) => ({ ...e, src: 'app' }))]
+  const done = [...(C.auto || []).map((e) => ({ ...e, src: 'auto' })), ...(C.approved || []).map((e) => ({ ...e, src: e.source === 'review' ? 'review' : 'app' }))]
     .filter((e) => e.key && !(D[e.key] && D[e.key].action === 'reject'))
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   const shown = (tab === 'open' ? open : waiting).filter((c) => kindF === 'all' || c.kind === kindF);
@@ -226,7 +226,7 @@ const Merges = ({ onOpen }) => {
                       const m = (e.multipliers || {})[b];
                       return m && m !== 1 ? `${b} ×${m}` : b;
                     }).join(', ')}
-                    {' · '}{e.src === 'auto' ? 'אוטומטי' : 'אושר באפליקציה'}{e.at ? ` · ${e.at}` : ''}
+                    {' · '}{e.src === 'auto' ? 'אוטומטי' : e.src === 'review' ? 'סקירה ידנית' : 'אושר באפליקציה'}{e.at ? ` · ${e.at}` : ''}
                   </div>
                 </div>
                 <button className="btn btn-sm" onClick={() => undo(e)}>בטל</button>
