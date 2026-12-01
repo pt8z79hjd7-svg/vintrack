@@ -420,7 +420,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
         const F = (window.FINANCE && window.FINANCE.current) || {};
         const gross = F.grossProfit || monthRaw.profit || 0;
         // P&L — הכל ללא מע"מ: חוץ-קופה נטו, הוצאות נטו (שכר/ארנונה כמו שהם)
-        const inc = F.incomeNet || 0;
+        const inc = F.extContribution || 0;   // חוץ-קופה נטו: אחרי עלות סחורה ועמלת וולט/תן-ביס
         const exp = F.expenseNet || 0;
         const salariesCalc = F.salaries_calculated || 0;  // עלות מעסיק מחושבת
         const otherExp = exp - salariesCalc;              // הוצאות אחרות (שכ"ד/חשמל/וכו')
@@ -448,7 +448,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12.5, alignItems: 'center' }}>
               <span className="muted">רווח גולמי <b style={{ color: 'var(--ink-1)' }}>{fmtCurrency(Math.round(gross))}</b></span>
               <span style={{ color: 'var(--ink-3)' }}>+</span>
-              <span className="muted">הכנסות חוץ-קופה <b style={{ color: 'var(--accent-strong)' }}>{fmtCurrency(Math.round(inc))}</b></span>
+              <span className="muted">חוץ-קופה נטו <b style={{ color: 'var(--accent-strong)' }}>{fmtCurrency(Math.round(inc))}</b></span>
               <span style={{ color: 'var(--ink-3)' }}>−</span>
               <span className="muted">הוצאות <b style={{ color: 'var(--danger)' }}>{fmtCurrency(Math.round(otherExp))}</b></span>
               {salariesCalc > 0 && (
@@ -479,7 +479,7 @@ const Dashboard = ({ onNav, onOpen, activeBranch = 'both' }) => {
         const purchExcl = F.purchases || 0;
         const revV = Math.round(revExcl * VM);
         const purchV = Math.round(F.purchPaid || 0);   // תשלומים לספקים החודש (מודל תשלום, לא חודש-קנייה)
-        const inc = F.totalIncome || 0;
+        const inc = (F.totalIncome || 0) - (F.deliveryCommission || 0) * VM;   // נכנס בפועל (ברוטו − עמלה)
         const salCalc = F.salaries_calculated || 0;
         const exp = F.totalExpense || 0;
         const otherExp = exp - salCalc;

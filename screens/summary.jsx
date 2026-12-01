@@ -1019,7 +1019,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
           <div className="mcard-list" style={{ padding: '10px 12px' }}>
             {[...sel].reverse().map((m) => {
               const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
-              const ext = Number(finRow.incomeNet) || 0;    // חוץ-קופה ללא מע"מ
+              const ext = Number(finRow.extContribution) || 0;   // חוץ-קופה נטו: הכנסה ÷ מע"מ − עלות סחורה (וולט/תן-ביס) − עמלה
               const exp = Number(finRow.expenseNet) || 0;   // הוצאות ללא מע"מ (שכר/ארנונה כמו שהם)
               const rev = Math.round(m.total);
               const gross = Math.round(m.profit);
@@ -1044,7 +1044,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                     {cell('מחזור', `₪${rev.toLocaleString('he-IL')}`)}
                     {cell('עלות סחורה', cogs > 0 ? `₪${cogs.toLocaleString('he-IL')}` : '—', 'var(--danger)')}
                     {cell('רווח גולמי', `₪${gross.toLocaleString('he-IL')}`, 'var(--ok)')}
-                    {cell('חוץ-קופה', ext > 0 ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—')}
+                    {cell('חוץ-קופה נטו', ext ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—', ext < 0 ? 'var(--danger)' : undefined)}
                     {cell('הוצאות', exp > 0 ? `₪${Math.round(exp).toLocaleString('he-IL')}` : '—', 'var(--danger)')}
                     {cell('מרווח', `${pct.toFixed(1)}%`, pct >= 0 ? 'var(--ok)' : 'var(--danger)')}
                   </div>
@@ -1061,7 +1061,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 <th style={{ textAlign: 'end' }}>מחזור</th>
                 <th style={{ textAlign: 'end' }}>עלות סחורה שנמכרה</th>
                 <th style={{ textAlign: 'end' }}>רווח גולמי</th>
-                <th style={{ textAlign: 'end' }}>חוץ-קופה</th>
+                <th style={{ textAlign: 'end' }}>חוץ-קופה נטו</th>
                 <th style={{ textAlign: 'end' }}>הוצאות</th>
                 <th style={{ textAlign: 'end' }}>רווח נטו</th>
                 <th style={{ textAlign: 'end' }}>מרווח %</th>
@@ -1070,7 +1070,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
             <tbody>
               {[...sel].reverse().map((m) => {
                 const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
-                const ext = Number(finRow.incomeNet) || 0;    // חוץ-קופה ללא מע"מ
+                const ext = Number(finRow.extContribution) || 0;   // חוץ-קופה נטו: הכנסה ÷ מע"מ − עלות סחורה (וולט/תן-ביס) − עמלה
                 const exp = Number(finRow.expenseNet) || 0;   // הוצאות ללא מע"מ (שכר/ארנונה כמו שהם)
                 const rev = Math.round(m.total);        // ללא מע״מ
                 const gross = Math.round(m.profit);     // = מחזור − COGS
@@ -1087,8 +1087,9 @@ const Monthly = ({ activeBranch = 'both' }) => {
                       {cogs > 0 ? `₪${cogs.toLocaleString('he-IL')}` : '—'}
                     </td>
                     <td style={{ ...numS, fontWeight: 600, color: 'var(--ok)' }}>₪{gross.toLocaleString('he-IL')}</td>
-                    <td style={{ ...numS, color: ext > 0 ? 'var(--accent-strong)' : 'var(--ink-3)' }}>
-                      {ext > 0 ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—'}
+                    <td style={{ ...numS, color: ext > 0 ? 'var(--accent-strong)' : ext < 0 ? 'var(--danger)' : 'var(--ink-3)' }}
+                        title={`הכנסה ₪${Math.round(finRow.incomeNet || 0).toLocaleString('he-IL')} − עלות סחורה וולט/תן-ביס ₪${Math.round(finRow.deliveryCogs || 0).toLocaleString('he-IL')} − עמלה ₪${Math.round(finRow.deliveryCommission || 0).toLocaleString('he-IL')} (ללא מע״מ)`}>
+                      {ext ? `₪${Math.round(ext).toLocaleString('he-IL')}` : '—'}
                     </td>
                     <td style={{ ...numS, color: exp > 0 ? 'var(--danger)' : 'var(--ink-3)' }}
                         title={(finRow.expMik || finRow.expKoc) ?
@@ -1115,7 +1116,8 @@ const Monthly = ({ activeBranch = 'both' }) => {
         )}
         <div className="muted" style={{ fontSize: 11, padding: 14, lineHeight: 1.5 }}>
           💡 <b>גישת רווחיות (P&L):</b> נמדדת רק <b>עלות הסחורה שנמכרה</b> בפועל (COGS) מול המכירות — לא כל הרכש.
-          רווח נטו = רווח גולמי + חוץ-קופה − הוצאות (שכר/שכ״ד/חשמל…). כל הסכומים ללא מע״מ — מחוץ-קופה ומההוצאות מורד המע״מ, חוץ משכר, ארנונה והוצאות שסומנו פטורות.
+          <b>חוץ-קופה נטו</b> = הכנסות וולט/תן-ביס/חיצוני ללא מע״מ − עלות הסחורה שנשלחה (תעודות משלוח) − עמלה 17%.
+          <br />רווח נטו = רווח גולמי + חוץ-קופה נטו − הוצאות (שכר/שכ״ד/חשמל…). כל הסכומים ללא מע״מ — מחוץ-קופה ומההוצאות מורד המע״מ, חוץ משכר, ארנונה והוצאות שסומנו פטורות.
         </div>
       </Card>
 
@@ -1125,7 +1127,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
           <div className="mcard-list" style={{ padding: '10px 12px' }}>
             {[...sel].reverse().map((m) => {
               const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
-              const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
+              const ext = (Number(finRow.totalIncome) || 0) - (Number(finRow.deliveryCommission) || 0) * money.VAT_M;   // נכנס בפועל: ברוטו − עמלה כולל מע"מ
               const exp = (finRow.totalExpense || 0);
               const salesIncl = Math.round(money.incl(m.total));
               const purchIncl = Math.round(Number(finRow.purchPaid) || 0);   // תשלומים לספקים החודש (מודל תשלום)
@@ -1174,7 +1176,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
             <tbody>
               {[...sel].reverse().map((m) => {
                 const finRow = (window.FINANCE?.byMonth || {})[m.month] || {};
-                const ext = (Number(finRow.wolt) || 0) + (Number(finRow.tenbis) || 0) + (Number(finRow.external_sales) || 0);
+                const ext = (Number(finRow.totalIncome) || 0) - (Number(finRow.deliveryCommission) || 0) * money.VAT_M;   // נכנס בפועל: ברוטו − עמלה כולל מע"מ
                 const exp = (finRow.totalExpense || 0);
                 const salesIncl = Math.round(money.incl(m.total));          // מזומן שנכנס = כולל מע״מ
                 const purchIncl = Math.round(Number(finRow.purchPaid) || 0);   // תשלומים לספקים החודש (מודל תשלום)
@@ -1396,7 +1398,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
         if (!cur) return null;
         const finRow = (window.FINANCE?.byMonth || {})[cur.month] || {};
         // הכל ללא מע"מ (P&L): חוץ-קופה ÷ מע"מ; הוצאות נטו (שכר/ארנונה ללא מע"מ — כמו שהם)
-        const ext = Number(finRow.incomeNet) || 0;
+        const ext = Number(finRow.extContribution) || 0;   // אחרי עלות סחורה ועמלת וולט/תן-ביס
         const salaries = Number(finRow.salaries) || 0;   // משעות העובדים (data-live), אחרת ידני
         const otherExp = (Number(finRow.expenseNet) || 0) - salaries;
         const salLabel = finRow.salaries_source === 'hours'
@@ -1427,7 +1429,7 @@ const Monthly = ({ activeBranch = 'both' }) => {
                 </div>
               </div>
               {row('רווח גולמי מהקופה', gross, 'var(--ok)')}
-              {ext > 0 && row('+ הכנסות חוץ-קופה (וולט/תן-ביס/אחר)', ext, 'var(--accent-strong)')}
+              {ext !== 0 && row('+ חוץ-קופה נטו (אחרי עלות סחורה ועמלה)', ext, ext > 0 ? 'var(--accent-strong)' : 'var(--danger)')}
               {otherExp > 0 && row('− הוצאות חודשיות (שכ״ד/חשמל/ארנונה…)', -otherExp, 'var(--danger)')}
               {salaries > 0 && row(salLabel, -salaries, 'var(--danger)')}
               <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }}>

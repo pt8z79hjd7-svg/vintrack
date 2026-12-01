@@ -470,6 +470,7 @@ async function loadAllData() {
   let BONUS_LIVE = null;   // בונוס צוות לפי סכום-קבלה (settings['bonus_live'], נכתב ע"י הצינור)
   let FIXED_EXPENSES = []; // הוצאות קבועות (settings['fixed_expenses'], נערך בהגדרות ← כספים)
   let PAYMENT_MODEL = null; // מודל תשלום לספקים לתזרים (settings['payment_model'], אופציונלי)
+  let DELIVERY_COGS = {};   // עלות סחורה שנשלחה בוולט/תן-ביס לחודש (settings['delivery_cogs'], delivery_cogs.py)
   const SETTINGS = { profitTarget: 25, defaultMin: 3, categoryMin: {}, showInclVat: true };
   const setRows = (setR && setR.data) ? setR.data : [];
   if (setRows.length) {
@@ -514,6 +515,11 @@ async function loadAllData() {
         let fv = r.value;
         try { if (typeof fv === 'string') fv = JSON.parse(fv); } catch { fv = null; }
         if (fv && Array.isArray(fv.items)) FIXED_EXPENSES = fv.items;
+      }
+      else if (r.key === 'delivery_cogs') {
+        let dv = r.value;
+        try { if (typeof dv === 'string') dv = JSON.parse(dv); } catch { dv = null; }
+        if (dv && dv.months && typeof dv.months === 'object') DELIVERY_COGS = dv.months;
       }
       else if (r.key === 'payment_model') {
         let pv = r.value;
@@ -719,13 +725,21 @@ async function loadAllData() {
   // P&L  = רווח גולמי + חוץ-קופה נטו − הוצאות נטו (מע"מ מורד רק מהוצאות שיש בהן מע"מ — לא שכר/ארנונה).
   // מע"מ = עסקאות (מכירות+חוץ-קופה) − תשומות (רכש+הוצאות) → לתשלום עד ה-15 בחודש הבא.
   // תזרים = מכירות כולל − רכש כולל − הוצאות כפי ששולמו + חוץ-קופה − מע"מ לתשלום.
+  // וולט/תן-ביס: ההכנסה מוזנת ברוטו (מה שהלקוח שילם, כולל מע"מ). הסחורה יוצאת בתעודת משלוח ₪0 —
+  // העלות שלה לא ברווח הגולמי → מורידים deliveryCogs (delivery_cogs.py) + עמלה (17% מהברוטו, + מע"מ על העמלה).
+  const _COMM = n((PAYMENT_MODEL || {}).delivery_commission) || 0.17;
   function _recalcPL(fin) {
+    const dc = DELIVERY_COGS[fin.month] || {};
+    fin.deliveryCogs = n(dc.wolt && dc.wolt.cost_excl) + n(dc.tenbis && dc.tenbis.cost_excl);
+    fin.deliveryCommission = (n(fin.wolt) + n(fin.tenbis)) * _COMM;          // ללא מע"מ
+    fin.extContribution = fin.incomeNet - fin.deliveryCogs - fin.deliveryCommission;   // תרומת חוץ-קופה נטו
     fin.vatOut = fin.revenue * (_VM - 1) + fin.vatOutExt;
-    fin.vatIn = fin.purchases * (_VM - 1) + fin.vatInExp;
+    fin.vatIn = fin.purchases * (_VM - 1) + fin.vatInExp + fin.deliveryCommission * (_VM - 1);
     fin.vatPayable = fin.vatOut - fin.vatIn;   // שלילי = החזר מע"מ
-    fin.netProfit = fin.grossProfit + fin.incomeNet - fin.expenseNet;
+    fin.netProfit = fin.grossProfit + fin.extContribution - fin.expenseNet;
     fin.netMargin = fin.revenue > 0 ? (fin.netProfit / fin.revenue) * 100 : 0;
-    fin.cashNet = fin.revenue * _VM + fin.totalIncome - fin.purchases * _VM - fin.totalExpense - fin.vatPayable;
+    fin.cashNet = fin.revenue * _VM + fin.totalIncome - fin.deliveryCommission * _VM
+                - fin.purchases * _VM - fin.totalExpense - fin.vatPayable;
     fin.plProfit = fin.cashNet;   // שם היסטורי — תזרים
     fin.plMargin = fin.revenue > 0 ? (fin.cashNet / (fin.revenue * _VM)) * 100 : 0;
   }
@@ -812,7 +826,8 @@ async function loadAllData() {
     fm.purchPaid = _paidBy[m.month] || 0;       // תשלומים לספקים החודש (כולל מע"מ)
     fm.vatPaid = _vatDueBy[m.month] || 0;       // מע"מ ששולם/ישולם ב-15 לחודש זה
     fm.cashPartial = m.month === _firstM;       // חודש ראשון — חסרים תשלומים על רכש/מע"מ מלפני הנתונים
-    fm.cashNet = fm.revenue * _VM + fm.totalIncome - fm.purchPaid - fm.totalExpense - fm.vatPaid;
+    fm.cashNet = fm.revenue * _VM + fm.totalIncome - (fm.deliveryCommission || 0) * _VM
+               - fm.purchPaid - fm.totalExpense - fm.vatPaid;
     fm.plProfit = fm.cashNet;
     m.plProfit = fm.cashNet;
   });
