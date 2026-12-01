@@ -18,13 +18,23 @@ const FixedExpensesCard = () => {
     setItems((window.FIXED_EXPENSES || []).map(it => ({ ...it })));
   }, [window.LAST_REFRESH]);
   const VM = (window.money && window.money.VAT_M) || 1.18;
-  const incl = (it) => (Number(it.amount) || 0) * (it.incl_vat === false && !it.no_vat ? VM : 1);
+  // pct_rev = אחוז ממחזור הסניף (עמלות אשראי) — לתצוגה: לפי החודש המלא האחרון
+  const _lastM = (window.MONTHLY || []).filter(m => !m.current).slice(-1)[0] || {};
+  const isPct = (it) => it.pct_rev !== undefined && it.pct_rev !== null;
+  const incl = (it) => {
+    if (isPct(it)) {
+      const base = it.branch === 'mikado' ? (_lastM.mikado || 0) : it.branch === 'kohav' ? (_lastM.kohav || 0) : (_lastM.total || 0);
+      return base * (Number(it.pct_rev) || 0) / 100 * (it.no_vat ? 1 : VM);
+    }
+    return (Number(it.amount) || 0) * (it.incl_vat === false && !it.no_vat ? VM : 1);
+  };
   const upd = (id, patch) => { setDirty(true); setItems(xs => xs.map(x => x.id === id ? { ...x, ...patch } : x)); };
   const del = (id) => { setDirty(true); setItems(xs => xs.filter(x => x.id !== id)); };
   const add = () => { setDirty(true); setItems(xs => [...xs, { id: 'u' + Date.now(), label: '', cat: 'other', amount: '', incl_vat: true, branch: 'shared', from: '', to: '' }]); };
   const save = async () => {
-    const clean = items.filter(it => it.label && Number(it.amount) > 0).map(it => ({
-      ...it, amount: Number(it.amount), from: it.from || null, to: it.to || null,
+    const clean = items.filter(it => it.label && (Number(it.amount) > 0 || Number(it.pct_rev) > 0)).map(it => ({
+      ...it, amount: Number(it.amount) || 0, from: it.from || null, to: it.to || null,
+      ...(isPct(it) ? { pct_rev: Number(it.pct_rev) || 0 } : {}),
     }));
     setBusy(true);
     const { error } = await window.sb.from('settings').upsert({ key: 'fixed_expenses', value: { items: clean, updated: new Date().toISOString() } }, { onConflict: 'key' });
@@ -65,7 +75,9 @@ const FixedExpensesCard = () => {
                   <td><input className="input" value={it.label} onChange={e => upd(it.id, { label: e.target.value })} style={{ ...inS, minWidth: 170 }} /></td>
                   <td><select className="input" value={it.cat} onChange={e => upd(it.id, { cat: e.target.value })} style={inS}>
                     {FX_CATS.map(c => <option key={c.k} value={c.k}>{c.label}</option>)}</select></td>
-                  <td><input className="input" type="number" step="0.01" value={it.amount} onChange={e => upd(it.id, { amount: e.target.value })} style={{ ...inS, width: 95 }} /></td>
+                  <td>{isPct(it)
+                    ? <span style={{ whiteSpace: 'nowrap' }}><input className="input" type="number" step="0.01" value={it.pct_rev} onChange={e => upd(it.id, { pct_rev: e.target.value })} style={{ ...inS, width: 70 }} /> % מהמחזור</span>
+                    : <input className="input" type="number" step="0.01" value={it.amount} onChange={e => upd(it.id, { amount: e.target.value })} style={{ ...inS, width: 95 }} />}</td>
                   <td><select className="input" value={it.no_vat ? 'exempt' : it.incl_vat === false ? 'excl' : 'incl'}
                               onChange={e => upd(it.id, { incl_vat: e.target.value !== 'excl', no_vat: e.target.value === 'exempt' })} style={inS}>
                     <option value="incl">כולל</option><option value="excl">לא כולל</option><option value="exempt">פטור (אין מע״מ)</option></select></td>
@@ -73,7 +85,7 @@ const FixedExpensesCard = () => {
                     {FX_BRANCHES.map(b => <option key={b.k} value={b.k}>{b.label}</option>)}</select></td>
                   <td><input className="input" type="month" value={it.from || ''} onChange={e => upd(it.id, { from: e.target.value })} style={{ ...inS, width: 125 }} /></td>
                   <td><input className="input" type="month" value={it.to || ''} onChange={e => upd(it.id, { to: e.target.value })} style={{ ...inS, width: 125 }} /></td>
-                  <td style={{ textAlign: 'end', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmt(incl(it))}</td>
+                  <td style={{ textAlign: 'end', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }} title={isPct(it) ? 'לפי מחזור החודש המלא האחרון — משתנה כל חודש' : ''}>{isPct(it) ? '~' : ''}{fmt(incl(it))}</td>
                   <td><button className="btn btn-sm" onClick={() => del(it.id)} title="מחק" style={{ width: 28, padding: 2 }}>✕</button></td>
                 </tr>
               ))}
@@ -82,6 +94,7 @@ const FixedExpensesCard = () => {
         </div>
         <div className="row" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="btn btn-sm" onClick={add}>+ הוסף הוצאה קבועה</button>
+          <button className="btn btn-sm" onClick={() => { setDirty(true); setItems(xs => [...xs, { id: 'p' + Date.now(), label: 'עמלות סליקת אשראי', cat: 'other', amount: 0, pct_rev: 1, incl_vat: true, branch: 'mikado', from: '', to: '' }]); }}>+ הוצאה באחוז מהמחזור</button>
           <button className="btn btn-primary" onClick={save} disabled={busy || !dirty}>{busy ? 'שומר…' : 'שמור הוצאות קבועות'}</button>
           {dirty && <span className="muted" style={{ fontSize: 12 }}>יש שינויים שלא נשמרו</span>}
         </div>

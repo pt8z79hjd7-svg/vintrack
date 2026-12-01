@@ -473,6 +473,7 @@ async function loadAllData() {
   let FIXED_EXPENSES = []; // הוצאות קבועות (settings['fixed_expenses'], נערך בהגדרות ← כספים)
   let PAYMENT_MODEL = null; // מודל תשלום לספקים לתזרים (settings['payment_model'], אופציונלי)
   let DELIVERY_COGS = {};   // עלות סחורה שנשלחה בוולט/תן-ביס לחודש (settings['delivery_cogs'], delivery_cogs.py)
+  let PAYROLL_DEFAULTS = {}; // ברירות מחדל לשכר (settings['payroll_defaults'] = {monthly_bonus: {employee_id: ₪}})
   let PAYROLL_ACTUAL = {};  // עלות-מעסיק בפועל מתלושים לחודש (settings['payroll_actual'].months) — גוברת על המודל
   const SETTINGS = { profitTarget: 25, defaultMin: 3, categoryMin: {}, showInclVat: true };
   const setRows = (setR && setR.data) ? setR.data : [];
@@ -532,6 +533,11 @@ async function loadAllData() {
         try { if (typeof dv === 'string') dv = JSON.parse(dv); } catch { dv = null; }
         if (dv && dv.months && typeof dv.months === 'object') DELIVERY_COGS = dv.months;
       }
+      else if (r.key === 'payroll_defaults') {
+        let dv2 = r.value;
+        try { if (typeof dv2 === 'string') dv2 = JSON.parse(dv2); } catch { dv2 = null; }
+        if (dv2 && typeof dv2 === 'object') PAYROLL_DEFAULTS = dv2;
+      }
       else if (r.key === 'payroll_actual') {
         let av = r.value;
         try { if (typeof av === 'string') av = JSON.parse(av); } catch { av = null; }
@@ -559,7 +565,10 @@ async function loadAllData() {
   }
 
   // ─── עובדים + שעות (employees + employee_hours) ───
-  const EMPLOYEES = (empR && empR.data) ? empR.data : [];
+  const EMPLOYEES = ((empR && empR.data) ? empR.data : []).map((e) => {
+    const mb = n(((PAYROLL_DEFAULTS || {}).monthly_bonus || {})[e.id]);
+    return mb > 0 ? { ...e, monthly_bonus: mb } : e;   // בונוס קבוע חודשי לעובד (settings['payroll_defaults'])
+  });
   const EMPLOYEE_HOURS = {};
   ((empHoursR && empHoursR.data) || []).forEach((h) => {
     EMPLOYEE_HOURS[`${h.employee_id}__${h.month}`] = h;
@@ -637,9 +646,19 @@ async function loadAllData() {
   const _VM = (window.money && window.money.VAT_M) || 1.18;
   const FIN_STD = FIN_EXP.concat(FIN_INC);
   // no_vat = הוצאה פטורה ממע"מ (ביטוח, עמלות…) — הסכום כמו שהוא, ולא מורידים ממנו מע"מ ב-P&L
-  const _fxIncl = (it) => Math.round(n(it.amount) * (it.incl_vat === false && !it.no_vat ? _VM : 1) * 100) / 100;
-  const _fxCols = (it) => {
-    const a = _fxIncl(it);
+  // pct_rev = הוצאה כאחוז ממחזור הסניף (ללא מע"מ) — עמלות סליקת אשראי. הסכום נשמר כולל מע"מ (העמלה חייבת מע"מ).
+  const _revByMonth = {};
+  MONTHLY.forEach((x) => { _revByMonth[x.month] = { mikado: n(x.mikado), kohav: n(x.kohav), total: n(x.total) }; });
+  const _fxIncl = (it, m) => {
+    if (n(it.pct_rev) > 0) {
+      const r = _revByMonth[m] || {};
+      const base = it.branch === 'mikado' ? n(r.mikado) : it.branch === 'kohav' ? n(r.kohav) : n(r.total);
+      return Math.round(base * n(it.pct_rev) / 100 * (it.no_vat ? 1 : _VM) * 100) / 100;
+    }
+    return Math.round(n(it.amount) * (it.incl_vat === false && !it.no_vat ? _VM : 1) * 100) / 100;
+  };
+  const _fxCols = (it, m) => {
+    const a = _fxIncl(it, m);
     if (it.branch === 'mikado') return { mikado: a, kohav: 0, shared: 0 };
     if (it.branch === 'kohav') return { mikado: 0, kohav: a, shared: 0 };
     if (it.branch === 'half') return { mikado: a / 2, kohav: a / 2, shared: 0 };
@@ -648,7 +667,7 @@ async function loadAllData() {
   const _fxActive = (it, m) => (!it.from || m >= it.from) && (!it.to || m <= it.to);
   function _applyFixed(raw) {
     const m = raw.month;
-    const items = FIXED_EXPENSES.filter((it) => it && n(it.amount) > 0 && _fxActive(it, m));
+    const items = FIXED_EXPENSES.filter((it) => it && (n(it.amount) > 0 || n(it.pct_rev) > 0) && _fxActive(it, m));
     if (!items.length) return raw;
     // בסיס שורות: lines קיימות, או המרה מהפורמט הישן (סכום לשדה → "משותף")
     let lines = (Array.isArray(raw.lines) && raw.lines.length)
@@ -663,7 +682,7 @@ async function loadAllData() {
     Object.keys(byCat).forEach((k) => {
       const fx = { mikado: 0, kohav: 0, shared: 0 }, cov = { mik: false, koc: false, sh: false };
       byCat[k].forEach((it) => {
-        const c = _fxCols(it);
+        const c = _fxCols(it, m);
         fx.mikado += c.mikado; fx.kohav += c.kohav; fx.shared += c.shared;
         if (c.mikado) cov.mik = true; if (c.kohav) cov.koc = true; if (c.shared) cov.sh = true;
       });
@@ -675,12 +694,12 @@ async function loadAllData() {
       if (cov.sh) ln.shared = Math.round(fx.shared * 100) / 100;
       ln.fixed_cells = cov;
       ln.fixed_items = byCat[k].map((it) => it.label);
-      ln.no_vat_amt = byCat[k].filter((it) => it.no_vat).reduce((a, it) => a + _fxIncl(it), 0);
+      ln.no_vat_amt = byCat[k].filter((it) => it.no_vat).reduce((a, it) => a + _fxIncl(it, m), 0);
     });
     // שאר הפריטים — שורות נפרדות
     items.filter((it) => !FIN_EXP.includes(it.cat)).forEach((it) => {
-      lines.push({ id: 'fx_' + it.id, label: it.label, type: 'expense', fixed: true, ..._fxCols(it),
-                   ...(it.no_vat ? { no_vat_amt: _fxIncl(it) } : {}) });
+      lines.push({ id: 'fx_' + it.id, label: it.label, type: 'expense', fixed: true, ..._fxCols(it, m),
+                   ...(it.no_vat ? { no_vat_amt: _fxIncl(it, m) } : {}) });
     });
     // סכומי legacy מחדש (כמו saveFinance: שורות מותאמות → other_expense / external_sales)
     const row = { ...raw, lines };
@@ -691,7 +710,7 @@ async function loadAllData() {
       else if (l.type === 'income') row.external_sales += v;
       else row.other_expense += v;
     });
-    row.fixed_total = items.reduce((a, it) => a + _fxIncl(it), 0);
+    row.fixed_total = items.reduce((a, it) => a + _fxIncl(it, m), 0);
     return row;
   }
 
@@ -932,7 +951,7 @@ window.loadAllData = loadAllData;
 
 // ─── חישובי שכר — מכויל מול תלושי 10/2026 (מיכפל, 6 עובדים, 01/12/2026) ───
 // ב"ל מעסיק 2026: 4.51% עד ₪7,703 · 7.6% עד התקרה. בסיס = כל התשלומים (כולל נסיעות ובונוס).
-//   (אימות: ₪12,805 → 734.99 · ₪6,039 → 272.26 — זהה לתלוש)
+//   (נבדק מול תלושים — זהה)
 window.calcBituachLeumi = function (gross) {
   const LO = 7703, HI = 50695;
   if (gross <= 0) return 0;
@@ -943,7 +962,7 @@ window.calcBituachLeumi = function (gross) {
 
 // חישוב שכר מלא לעובד יחיד — ברוטו + הפרשות מעסיק. מקור יחיד גם ל-FINANCE (data-live) וגם למסך השכר.
 // • פנסיה (pension_pct=6.5) + פיצויים (severance_pct=6) + קרן השתלמות — על "שכר מבוטח" = שעות × תעריף
-//   (בתלוש: בלי פרמיית נוספות, בלי נסיעות, בלי בונוס. 8,800 = 176ש' × 50).
+//   (בתלוש: בלי פרמיית נוספות, בלי נסיעות, בלי בונוס.)
 // • נסיעות: אם לא הוזנו — אומדן ₪12 ליום עבודה (~6 שעות ליום), עד ₪315 (כמו בתלושים).
 const PAY_TRAVEL_DAY = 12, PAY_TRAVEL_MAX = 315, PAY_HOURS_PER_DAY = 6;
 window.calcPayroll = function (emp, hours) {
@@ -951,8 +970,9 @@ window.calcPayroll = function (emp, hours) {
   const reg  = Number(hours.regular_hours)    || 0;
   const e125 = Number(hours.extra_hours_125)  || 0;
   const e150 = Number(hours.extra_hours_150)  || 0;
-  const bonus  = Number(hours.bonus)  || 0;
   const allH = reg + e125 + e150;
+  // בונוס: מה שהוזן לחודש, אחרת הבונוס הקבוע של העובד (רק בחודש שעבד בו)
+  const bonus  = Number(hours.bonus) || (allH > 0 ? Number(emp.monthly_bonus) || 0 : 0);
   const travelIn = Number(hours.travel) || 0;
   const travelEst = !travelIn && allH > 0;
   const travel = travelIn || (allH > 0 ? Math.min(PAY_TRAVEL_MAX, Math.round(allH / PAY_HOURS_PER_DAY) * PAY_TRAVEL_DAY) : 0);
